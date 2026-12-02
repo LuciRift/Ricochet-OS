@@ -101,13 +101,13 @@ gamemoded -s                                   # while a game runs: active
 
 The live ISO boots with Secure Boot through Debian's signed shim and GRUB. The NVIDIA modules on the ISO are **not** trusted by your firmware, so with Secure Boot on the *live* session uses the fallback driver. Disable Secure Boot for a full-speed live session.
 
-When you **install** with Secure Boot on, the installer creates a signing key unique to your machine, re-signs the NVIDIA modules with it, and queues the key for enrollment. On the first reboot a blue **MOK management** screen appears:
+When you **install** with Secure Boot on, the installer creates a signing key unique to your machine, re-signs the NVIDIA modules with it, and queues the key for enrollment. On the first reboot a blue **MOK management** screen appears and waits for you (no countdown):
 
 1. Choose **Enroll MOK**, then **Continue**, then **Yes**.
 2. Enter the password **`ricochet`**.
 3. Choose **Reboot**.
 
-If you skip it, run `sudo mokutil --import /var/lib/dkms/mok.pub` later and reboot.
+If you skipped it, or turn Secure Boot on later, open **Ricochet Hub > Graphics & Driver**: the Secure Boot row shows whether the key is enrolled and has an **Enroll key** button (or run `sudo /usr/lib/ricochet/mok-enroll`). Then restart and follow the steps above.
 
 Your PC's boot menu lists the installed system as **Ricochet OS**. On the EFI partition its files live in `EFI/debian`, because Debian's Secure Boot-signed GRUB only looks there (Mint, Pop!_OS and Zorin use `EFI/ubuntu` for the same reason). Because of that, Ricochet OS and a regular Debian install can't share one EFI partition.
 

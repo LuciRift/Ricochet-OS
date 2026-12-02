@@ -703,6 +703,10 @@ class Installer(Adw.ApplicationWindow):
             "autologin": self.autologin_row.get_active(),
         }
         self.installing = True
+        # No screen blanking, lock or suspend while the disk is being written.
+        self.inhibit_cookie = self.get_application().inhibit(
+            self, Gtk.ApplicationInhibitFlags.IDLE | Gtk.ApplicationInhibitFlags.SUSPEND
+            | Gtk.ApplicationInhibitFlags.LOGOUT, "Installing Ricochet OS")
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.show_step("install")
         GLib.timeout_add_seconds(9, self.next_slide)
@@ -778,8 +782,14 @@ class Installer(Adw.ApplicationWindow):
                                       "Restart, and remove the USB drive when the screen goes dark."),
                     btns)
 
+    def end_inhibit(self):
+        if getattr(self, "inhibit_cookie", 0):
+            self.get_application().uninhibit(self.inhibit_cookie)
+            self.inhibit_cookie = 0
+
     def on_done(self):
         self.installing = False
+        self.end_inhibit()
         self.update_rail("done")
         self.show_step("done")
 
@@ -805,6 +815,7 @@ class Installer(Adw.ApplicationWindow):
 
     def on_failed(self, message):
         self.installing = False
+        self.end_inhibit()
         self.error_msg.set_label(message + " Ricochet OS was not installed, and the selected disk "
                                  "may have been partly erased.")
         src = self.log_view.get_buffer()

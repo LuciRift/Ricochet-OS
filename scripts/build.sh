@@ -29,6 +29,7 @@ rsync -rlpt --delete --chown=root:root --chmod=D755,F644 \
   "$REPO/live/" "$WORK/"
 chmod +x "$WORK"/auto/* "$WORK"/config/hooks/normal/*.hook.* \
   "$WORK"/config/includes.chroot/usr/lib/ricochet/* \
+  "$WORK"/config/includes.chroot/usr/lib/live/config/* \
   "$WORK"/config/includes.chroot/usr/lib/ricochet/installer/ricochet-install-backend \
   "$WORK"/config/includes.chroot/usr/bin/* \
   "$WORK"/config/includes.chroot/usr/lib/systemd/user-environment-generators/*

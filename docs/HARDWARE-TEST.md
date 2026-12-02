@@ -44,9 +44,10 @@ expected, and is fixed by the key the installer sets up.
       the desktop (on the fallback driver, which is expected here).
 - After installing with Secure Boot on, the first reboot shows a blue
   **MOK management** screen: **Enroll MOK**, **Continue**, **Yes**, password
-  **`ricochet`**, **Reboot**. Then `nvidia-smi` must work on the installed
-  system. If you missed the screen:
-  `sudo mokutil --import /var/lib/dkms/mok.pub`, reboot, enroll.
+  **`ricochet`**, **Reboot** (the screen waits; there is no countdown).
+  Then `nvidia-smi` must work on the installed system, and Ricochet Hub >
+  Graphics & Driver should say "On, driver key enrolled". If you skipped the
+  screen, click **Enroll key** on that row, restart, and enroll.
 
 ## 4. Network
 

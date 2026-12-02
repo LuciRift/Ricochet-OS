@@ -4,6 +4,7 @@
 Pages: Welcome, Layout, Wallpaper, Graphics, Gaming, Privacy, Updates.
 Opens once on first login (--first-run) and from the app grid any time.
 """
+import glob
 import os
 import shutil
 import subprocess
@@ -20,6 +21,7 @@ APP_ID = "os.ricochet.Hub"
 ASSETS = "/usr/share/ricochet/hub"
 BACKGROUNDS = "/usr/share/backgrounds/ricochet"
 LOGO = "/usr/share/icons/hicolor/scalable/apps/ricochet.svg"
+MOK_KEY = "/var/lib/dkms/mok.pub"   # this machine's NVIDIA module-signing key
 STATE_DIR = os.path.join(GLib.get_user_config_dir(), "ricochet")
 WELCOMED = os.path.join(STATE_DIR, "hub-welcomed")
 
@@ -346,6 +348,13 @@ class Hub(Adw.ApplicationWindow):
             row = Adw.ActionRow(use_markup=False, title=title, subtitle="Checking…")
             self.gfx_rows[key] = row
             self.gfx_group.add(row)
+        # Shown only when Secure Boot is on and this machine's driver key
+        # isn't enrolled (e.g. the enrollment screen was skipped).
+        self.sb_button = Gtk.Button(label="Enroll key", valign=Gtk.Align.CENTER, visible=False)
+        self.sb_button.add_css_class("pill")
+        self.sb_button.add_css_class("suggested-action")
+        self.sb_button.connect("clicked", self.on_enroll_key)
+        self.gfx_rows["secureboot"].add_suffix(self.sb_button)
 
         tools = Adw.PreferencesGroup(title="Tools")
         for title, sub, argv in (
@@ -389,12 +398,26 @@ class Hub(Adw.ApplicationWindow):
             except OSError:
                 info["modeset"] = ("Not available", "warn")
             code, sb = run(["mokutil", "--sb-state"])
+            info["sb_enroll"] = False
             if "enabled" in sb.lower():
-                _, pending = run(["mokutil", "--list-new"])
-                if pending:
-                    info["secureboot"] = ("On: restart and enroll the Ricochet key (password: ricochet)", "warn")
-                else:
+                _, test = run(["sh", "-c", f"mokutil --test-key {MOK_KEY} 2>&1"])
+                # A queued request is the MokNew EFI variable. Its contents are
+                # root-only (so `mokutil --list-new` shows nothing to users),
+                # but the file name is visible to everyone.
+                pending = bool(glob.glob("/sys/firmware/efi/efivars/MokNew-*"))
+                if not os.path.exists(MOK_KEY):
+                    # Live USB: no per-machine key until Ricochet is installed.
+                    info["secureboot"] = ("On: the NVIDIA driver loads after installing "
+                                          "(or with Secure Boot off)", "warn")
+                elif "already enrolled" in test:
                     info["secureboot"] = ("On, driver key enrolled", "good")
+                elif pending:
+                    info["secureboot"] = ("On: restart and choose Enroll MOK "
+                                          "(password: ricochet)", "warn")
+                else:
+                    info["secureboot"] = ("On, driver key not enrolled: the NVIDIA driver "
+                                          "can't load", "bad")
+                    info["sb_enroll"] = True
             elif sb:
                 info["secureboot"] = ("Off", "good")
             else:
@@ -405,6 +428,7 @@ class Hub(Adw.ApplicationWindow):
             return info
 
         def done(info):
+            self.sb_button.set_visible(info.pop("sb_enroll", False))
             for key, (text, level) in info.items():
                 row = self.gfx_rows[key]
                 row.set_subtitle(text)
@@ -416,6 +440,25 @@ class Hub(Adw.ApplicationWindow):
                 for cls in ("status-good", "status-warn", "status-bad"):
                     dot.remove_css_class(cls)
                 dot.add_css_class(f"status-{level}")
+            return False
+        in_background(work, done)
+
+    def on_enroll_key(self, button):
+        button.set_sensitive(False)
+        button.set_label("Enrolling…")
+
+        def work():
+            return run(["pkexec", "/usr/lib/ricochet/mok-enroll"], timeout=120)[0]
+
+        def done(code):
+            button.set_sensitive(True)
+            button.set_label("Enroll key")
+            if code == 0:
+                self.refresh_graphics()   # now shows "restart and choose Enroll MOK"
+            elif code not in (126, 127):  # 126/127: password prompt cancelled
+                self.gfx_rows["secureboot"].set_subtitle(
+                    "Couldn't queue the driver key. In a terminal, run: "
+                    "sudo /usr/lib/ricochet/mok-enroll")
             return False
         in_background(work, done)
 

@@ -49,8 +49,8 @@ fi
 # queue it for enrollment. On the next boot the blue "MOK management" screen
 # appears: Enroll MOK -> Continue -> Yes -> password "ricochet" -> Reboot.
 # With Secure Boot off: just create the key, so turning Secure Boot on later
-# only needs `sudo mokutil --import /var/lib/dkms/mok.pub`.
-MOK_PASSWORD="ricochet"
+# only needs Ricochet Hub > Graphics & Driver > Enroll key
+# (or `sudo /usr/lib/ricochet/mok-enroll`).
 
 sb_enabled=false
 if command -v mokutil >/dev/null 2>&1 && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then
@@ -77,15 +77,14 @@ if $sb_enabled; then
       done
   done
 
-  hash="$(mktemp)"
-  mokutil --generate-hash="$MOK_PASSWORD" > "$hash"
-  mokutil --import "$ROOT/var/lib/dkms/mok.pub" --hash-file "$hash" ||
-    echo "calamares-postinstall: WARNING: could not queue MOK enrollment; run 'sudo mokutil --import /var/lib/dkms/mok.pub' after first boot" >&2
-  rm -f "$hash"
+  # Queues the key with password "ricochet" and no screen timeout.
+  /usr/lib/ricochet/mok-enroll "$ROOT" ||
+    echo "calamares-postinstall: WARNING: could not queue MOK enrollment; use Ricochet Hub > Graphics & Driver > Enroll key after first boot" >&2
 
   cat > "$ROOT/etc/motd" <<'EOM'
 Ricochet OS: Secure Boot is on. If the NVIDIA driver isn't loaded
-(nvidia-smi fails), enroll this machine's signing key:
-  sudo mokutil --import /var/lib/dkms/mok.pub   (then reboot -> Enroll MOK)
+(nvidia-smi fails), enroll this machine's signing key: Ricochet Hub >
+Graphics & Driver > Enroll key (or: sudo /usr/lib/ricochet/mok-enroll),
+then restart and choose Enroll MOK (password: ricochet).
 EOM
 fi
