@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Layout
+Comment=Switch between Ricochet Windows (taskbar and start menu) and Ricochet GNOME
+Exec=ricochet-hub --page layout
+Icon=preferences-desktop-theme
+Terminal=false
+NoDisplay=true
+Categories=Settings;DesktopSettings;GTK;
+Keywords=layout;taskbar;zorin;windows;menu;theme;panel;

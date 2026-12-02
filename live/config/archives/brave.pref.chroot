@@ -1,0 +1,8 @@
+# Only the browser comes from Brave's repository.
+Package: *
+Pin: origin brave-browser-apt-release.s3.brave.com
+Pin-Priority: 100
+
+Package: brave-browser brave-keyring
+Pin: origin brave-browser-apt-release.s3.brave.com
+Pin-Priority: 500

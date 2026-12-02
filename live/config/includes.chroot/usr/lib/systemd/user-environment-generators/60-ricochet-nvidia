@@ -1,0 +1,10 @@
+#!/bin/sh
+# Ricochet OS: NVIDIA session environment (systemd user environment generator).
+[ -e /proc/driver/nvidia/version ] || exit 0
+echo "LIBVA_DRIVER_NAME=nvidia"
+echo "NVD_BACKEND=direct"
+echo "VDPAU_DRIVER=nvidia"
+# DLSS upgrades and NVAPI (Reflex, DLSS) inside Proton.
+echo "PROTON_ENABLE_NVAPI=1"
+echo "DXVK_ENABLE_NVAPI=1"
+echo "PROTON_ENABLE_NGX_UPDATER=1"

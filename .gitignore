@@ -1,0 +1,13 @@
+out/
+*.iso
+live/.build/
+live/cache/
+live/chroot/
+live/binary/
+live/build.log
+live/config/binary
+live/config/bootstrap
+live/config/chroot
+live/config/common
+live/config/source
+live/config/archives/nvidia-cuda.key.*

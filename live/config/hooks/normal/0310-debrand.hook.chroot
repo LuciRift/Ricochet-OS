@@ -1,0 +1,132 @@
+#!/bin/sh
+# Ricochet artwork in place of Debian's logos, wallpapers and theme.
+#
+# desktop-base can't be removed (gdm3, gnome-session, gnome-control-center,
+# plymouth and grub depend on it), but everything it shows goes through
+# update-alternatives, so Ricochet registers its own artwork there with a
+# higher priority. That also survives desktop-base upgrades.
+# Artwork comes from /usr/share/ricochet/branding (rendered by build.sh).
+set -e
+B=/usr/share/ricochet/branding
+D=/usr/share/desktop-base
+for f in logo.svg logo-text.svg wallpaper.svg wallpaper.png grub.png \
+         logo-16.png logo-22.png logo-24.png logo-32.png logo-48.png \
+         logo-64.png logo-128.png logo-256.png \
+         logo-text-64.png logo-text-128.png logo-text-256.png; do
+  [ -f "$B/$f" ] || { echo "ERROR: $B/$f missing" >&2; exit 1; }
+done
+
+# --- Desktop theme (wallpaper, lock screen, login, GRUB background) --------
+# Same file layout as Debian's default theme, so every desktop-base
+# alternative that points into active-theme/ resolves to Ricochet artwork.
+SRC="$D/ceratopsian-theme"
+[ -d "$SRC" ] || SRC="$(readlink -f "$D/active-theme")"
+T="$D/ricochet-theme"
+rm -rf "$T"
+(cd "$SRC" && find . -type f) | while read -r f; do
+  mkdir -p "$T/$(dirname "$f")"
+  case "$f" in
+    ./grub/*.png) cp "$B/grub.png" "$T/$f" ;;
+    *.svg)        cp "$B/wallpaper.svg" "$T/$f" ;;
+    *.png)        cp "$B/wallpaper.png" "$T/$f" ;;
+    *) sed -e "s|$SRC|$T|g" -e 's/ceratopsian/ricochet/g; s/Ceratopsian/Ricochet/g' "$SRC/$f" > "$T/$f" ;;
+  esac
+done
+update-alternatives --install "$D/active-theme" desktop-theme "$T" 100
+update-alternatives --set desktop-theme "$T"
+
+# --- Vendor logos and emblems ------------------------------------------------
+L="$D/ricochet-logos"
+rm -rf "$L"; mkdir -p "$L"
+for f in "$D"/debian-logos/*; do
+  n="$(basename "$f")"
+  size="$(echo "$n" | sed -n 's/.*-\([0-9]*\)\.png$/\1/p')"
+  case "$n" in
+    logo-text*.svg) cp "$B/logo-text.svg" "$L/$n" ;;
+    logo-text*.png) cp "$B/logo-text-$size.png" "$L/$n" ;;
+    *.svg)          cp "$B/logo.svg" "$L/$n" ;;
+    *.png)          cp "$B/logo-$size.png" "$L/$n" ;;
+  esac
+done
+V=/usr/share/icons/vendor
+set -- --install /usr/share/images/vendor-logos vendor-logos "$L" 100
+for s in 64 128 256; do
+  for v in "" -symbolic -white; do
+    set -- "$@" --slave "$V/${s}x${s}/emblems/emblem-vendor$v.png" "emblem-vendor$v-$s" "$L/logo-$s.png"
+  done
+done
+for v in "" -symbolic -white; do
+  set -- "$@" --slave "$V/scalable/emblems/emblem-vendor$v.svg" "emblem-vendor$v-scalable" "$L/logo.svg"
+done
+update-alternatives "$@"
+update-alternatives --set vendor-logos "$L"
+
+# --- "start-here" icon (Debian swirl in menus and docks) ---------------------
+G=/usr/share/icons/gnome
+set -- --install "$G/scalable/places/start-here.svg" start-here.svg "$B/logo.svg" 100
+for s in 16 22 24 32 48 256; do
+  set -- "$@" --slave "$G/${s}x${s}/places/start-here.png" "start-here-$s.png" "$B/logo-$s.png"
+done
+update-alternatives "$@"
+update-alternatives --set start-here.svg "$B/logo.svg"
+
+# --- Leftover Debian files that GNOME shows directly --------------------------
+# Debian wallpapers in Settings > Appearance, and the pixmap logo.
+for f in /usr/share/gnome-background-properties/debian-*.xml; do
+  [ -f "$f" ] || continue
+  dpkg-divert --quiet --local --rename --divert "$f.ricochet-disabled" --add "$f"
+done
+for f in /usr/share/pixmaps/debian-logo.png /usr/share/pixmaps/debian-security.png; do
+  [ -f "$f" ] || continue
+  dpkg-divert --quiet --local --rename --add "$f"
+  cp "$B/logo-256.png" "$f"
+done
+# Logo with wordmark for the GDM login screen (set in /etc/dconf/db/gdm.d).
+cp "$B/logo-text-64.png" /usr/share/pixmaps/ricochet-login.png
+
+mkdir -p /usr/share/gnome-background-properties
+X=/usr/share/gnome-background-properties/ricochet.xml
+{
+  echo '<?xml version="1.0"?>'
+  echo '<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">'
+  echo '<wallpapers>'
+  for n in ricochet velocity rebound nightgrid; do
+    f=/usr/share/backgrounds/ricochet/$n.png
+    [ -f "$f" ] || { echo "missing wallpaper $f" >&2; exit 1; }
+    name="$(echo "$n" | sed 's/^./\U&/')"
+    cat <<EOF
+  <wallpaper deleted="false">
+    <name>$name</name>
+    <filename>$f</filename>
+    <filename-dark>$f</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#06080d</pcolor>
+    <scolor>#06080d</scolor>
+  </wallpaper>
+EOF
+  done
+  echo '</wallpapers>'
+} > "$X"
+
+for t in /usr/share/icons/gnome /usr/share/icons/hicolor; do
+  [ -d "$t" ] && gtk-update-icon-cache -q -f "$t" 2>/dev/null || true
+done
+
+# Fail the build if anything still resolves to Debian artwork.
+for a in desktop-theme vendor-logos start-here.svg; do
+  case "$(readlink -f "/etc/alternatives/$a")" in
+    *debian*|*ceratopsian*) echo "ERROR: alternative $a still points at Debian artwork" >&2; exit 1 ;;
+  esac
+done
+
+# Default profile picture for new accounts: desktop-base's /etc/skel/.face is
+# the Debian swirl (shown by ArcMenu, Settings and the user menu). Use the
+# Ricochet logo instead; .face.icon is a symlink to it.
+[ -s /usr/share/pixmaps/ricochet.png ] || { echo "ERROR: ricochet.png missing" >&2; exit 1; }
+rm -f /etc/skel/.face
+cp /usr/share/pixmaps/ricochet.png /etc/skel/.face
+chmod 644 /etc/skel/.face
+[ -e /etc/skel/.face.icon ] || ln -s .face /etc/skel/.face.icon
+cmp -s /etc/skel/.face /usr/share/pixmaps/ricochet.png || { echo "ERROR: /etc/skel/.face not replaced" >&2; exit 1; }
+echo "debrand OK"

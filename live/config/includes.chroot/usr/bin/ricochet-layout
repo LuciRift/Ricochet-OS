@@ -1,0 +1,148 @@
+#!/bin/sh
+# ricochet-layout: switch the GNOME desktop between Ricochet's layouts.
+#
+#   ricochet-layout windows    Ricochet Windows: bottom taskbar and start menu (alias: zorin)
+#   ricochet-layout gnome      Standard Ricochet GNOME (Activities overview)
+#   ricochet-layout choose     Pick with a dialog (the "Desktop Layout" app)
+#   ricochet-layout firstrun   Ask once at first login, then never again
+#   ricochet-layout status     Print the current layout
+#
+# Only the current user's settings change; nothing is installed or removed.
+set -e
+
+EXT=/usr/share/gnome-shell/extensions
+DTP=dash-to-panel@jderose9.github.com
+ARC=arcmenu@arcmenu.com
+STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/ricochet"
+STATE="$STATE_DIR/layout"
+ACCENT_LINE='#5b84ff'   # Ricochet blue, lightened to read as a thin mark on dark gray
+ICON=/usr/share/icons/hicolor/scalable/apps/ricochet.svg
+
+# gsettings for an extension's own (bundled) schema.
+xset() { # uuid schema key value
+  gsettings --schemadir "$EXT/$1/schemas" set "$2" "$3" "$4"
+}
+
+# Add/remove a UUID in org.gnome.shell enabled-extensions without touching the
+# user's other extensions. gnome-extensions needs a running shell; the
+# gsettings fallback covers scripts run outside a session.
+ext_enable() {
+  gnome-extensions enable "$1" 2>/dev/null && return 0
+  cur="$(gsettings get org.gnome.shell enabled-extensions)"
+  case "$cur" in *"'$1'"*) return 0 ;; esac
+  case "$cur" in
+    "@as []"|"[]") gsettings set org.gnome.shell enabled-extensions "['$1']" ;;
+    *) gsettings set org.gnome.shell enabled-extensions "$(echo "$cur" | sed "s/]\$/, '$1']/")" ;;
+  esac
+}
+ext_disable() {
+  gnome-extensions disable "$1" 2>/dev/null || true
+  cur="$(gsettings get org.gnome.shell enabled-extensions)"
+  new="$(echo "$cur" | sed -e "s/'$1', //; s/, '$1'//; s/'$1'//")"
+  [ "$new" = "$cur" ] || gsettings set org.gnome.shell enabled-extensions "$new"
+}
+
+save() { mkdir -p "$STATE_DIR"; echo "$1" > "$STATE"; }
+
+apply_zorin() {
+  for u in $DTP $ARC; do
+    [ -d "$EXT/$u" ] || { echo "ricochet-layout: missing extension $u" >&2; exit 1; }
+  done
+
+  # Taskbar: one bottom panel holding the menu, app icons, tray and clock.
+  xset $DTP org.gnome.shell.extensions.dash-to-panel panel-position 'BOTTOM'
+  xset $DTP org.gnome.shell.extensions.dash-to-panel panel-size 48
+  xset $DTP org.gnome.shell.extensions.dash-to-panel stockgs-keep-top-panel false
+  xset $DTP org.gnome.shell.extensions.dash-to-panel show-activities-button false
+  xset $DTP org.gnome.shell.extensions.dash-to-panel dot-style-focused 'DOTS'
+  xset $DTP org.gnome.shell.extensions.dash-to-panel dot-style-unfocused 'DOTS'
+  xset $DTP org.gnome.shell.extensions.dash-to-panel appicon-margin 4
+  xset $DTP org.gnome.shell.extensions.dash-to-panel group-apps true
+  # Start button (ArcMenu, in the left box) first; GNOME's "Show Apps" grid
+  # button hidden, since the start menu has All Apps. Same order on every
+  # monitor (Dash to Panel keys this by monitor index).
+  pos='[{"element":"leftBox","visible":true,"position":"stackedTL"},'
+  pos="$pos"'{"element":"showAppsButton","visible":false,"position":"stackedTL"},'
+  pos="$pos"'{"element":"activitiesButton","visible":false,"position":"stackedTL"},'
+  pos="$pos"'{"element":"taskbar","visible":true,"position":"stackedTL"},'
+  pos="$pos"'{"element":"centerBox","visible":true,"position":"stackedBR"},'
+  pos="$pos"'{"element":"rightBox","visible":true,"position":"stackedBR"},'
+  pos="$pos"'{"element":"dateMenu","visible":true,"position":"stackedBR"},'
+  pos="$pos"'{"element":"systemMenu","visible":true,"position":"stackedBR"},'
+  pos="$pos"'{"element":"desktopButton","visible":true,"position":"stackedBR"}]'
+  all="{\"0\":$pos,\"1\":$pos,\"2\":$pos,\"3\":$pos}"
+  xset $DTP org.gnome.shell.extensions.dash-to-panel panel-element-positions "'$all'"
+  xset $DTP org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true
+  xset $DTP org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 0.85
+
+  # Start menu: ArcMenu's original layout (the one Zorin's menu grew from),
+  # at the left of the taskbar, with the Ricochet logo as its button.
+  xset $ARC org.gnome.shell.extensions.arcmenu menu-layout 'Default'
+  xset $ARC org.gnome.shell.extensions.arcmenu position-in-panel 'Left'
+  xset $ARC org.gnome.shell.extensions.arcmenu menu-button-appearance 'Icon'
+  # No "new version / donate" pop-up on first use.
+  xset $ARC org.gnome.shell.extensions.arcmenu update-notifier-enabled false
+  if [ -f "$ICON" ]; then
+    xset $ARC org.gnome.shell.extensions.arcmenu custom-menu-button-icon "$ICON"
+    xset $ARC org.gnome.shell.extensions.arcmenu menu-button-icon 'Custom_Icon'
+  fi
+
+  # Colours: the taskbar keeps GNOME's dark gray panel; Ricochet blue only
+  # marks running apps, and the focused app gets a neutral highlight.
+  xset $DTP org.gnome.shell.extensions.dash-to-panel dot-color-override true
+  for n in 1 2 3 4; do
+    xset $DTP org.gnome.shell.extensions.dash-to-panel dot-color-$n "$ACCENT_LINE"
+  done
+  xset $DTP org.gnome.shell.extensions.dash-to-panel focus-highlight-dominant false
+  xset $DTP org.gnome.shell.extensions.dash-to-panel focus-highlight-color '#ffffff'
+  xset $DTP org.gnome.shell.extensions.dash-to-panel focus-highlight-opacity 12
+
+  # No "Dash to Panel has been updated!" notice: it shows whenever this stored
+  # number differs from the installed extension's metadata version.
+  ver="$(sed -n 's/^ *"version": *\([0-9][0-9]*\).*/\1/p' "$EXT/$DTP/metadata.json" | head -n1)"
+  [ -n "$ver" ] && xset $DTP org.gnome.shell.extensions.dash-to-panel extension-version "$ver"
+
+  # Apps, icons and the shell keep the system's dark theme in both layouts.
+  ext_enable $DTP
+  ext_enable $ARC
+  save zorin
+}
+
+apply_gnome() {
+  ext_disable $DTP
+  ext_disable $ARC
+  save gnome
+}
+
+current() { cat "$STATE" 2>/dev/null || echo gnome; }
+
+choose() {
+  cur="$(current)"
+  z=FALSE; g=FALSE
+  [ "$cur" = zorin ] && z=TRUE || g=TRUE
+  pick="$(zenity --list --radiolist --title="Desktop Layout" \
+    --text="Choose how your desktop looks. You can change this any time from the Desktop Layout app." \
+    --width=520 --height=300 --hide-column=2 --print-column=2 \
+    --column="" --column="id" --column="Layout" --column="Description" \
+    $z zorin "Ricochet Windows" "Bottom taskbar and start menu, Windows-like" \
+    $g gnome "Ricochet GNOME" "Standard GNOME with the Activities overview" \
+    2>/dev/null)" || return 1
+  case "$pick" in
+    zorin) apply_zorin ;;
+    gnome) apply_gnome ;;
+    *) return 1 ;;
+  esac
+}
+
+case "${1:-choose}" in
+  zorin|windows) apply_zorin ;;
+  gnome) apply_gnome ;;
+  choose) choose ;;
+  firstrun)
+    # Only once per user. Closing the dialog keeps the standard layout.
+    [ -f "$STATE" ] && exit 0
+    choose || save "$(current)"
+    ;;
+  status) current ;;
+  *) sed -n '2,10p' "$0" >&2; exit 2 ;;
+esac

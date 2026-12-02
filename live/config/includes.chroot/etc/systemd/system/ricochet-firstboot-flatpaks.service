@@ -1,0 +1,18 @@
+[Unit]
+Description=Ricochet OS: install Heroic, ProtonUp-Qt, Lutris and Flatseal from Flathub
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/ricochet/firstboot-flatpaks.done
+# Don't download gigabytes inside the live session.
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/ricochet/firstboot-flatpaks
+Restart=on-failure
+RestartSec=5min
+StartLimitIntervalSec=0
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

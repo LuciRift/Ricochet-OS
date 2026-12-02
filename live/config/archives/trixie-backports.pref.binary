@@ -1,0 +1,5 @@
+# Kernel, headers and firmware track trixie-backports. Everything else stays
+# on trixie unless asked for explicitly.
+Package: linux-image-* linux-headers-* linux-kbuild-* linux-compiler-* linux-base firmware-* amd64-microcode intel-microcode
+Pin: release n=trixie-backports
+Pin-Priority: 990

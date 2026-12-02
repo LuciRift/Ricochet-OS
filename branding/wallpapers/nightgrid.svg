@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
+  <!-- Nightgrid: a dark arena floor with a blue horizon. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#04060b"/>
+      <stop offset="0.52" stop-color="#0c1430"/>
+      <stop offset="0.6" stop-color="#1b2f78"/>
+      <stop offset="0.61" stop-color="#06080d"/>
+      <stop offset="1" stop-color="#04060b"/>
+    </linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d6dff" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#3d6dff" stop-opacity="0.05"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.6" r="0.35">
+      <stop offset="0" stop-color="#8f7bff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#8f7bff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="8"/></filter>
+  </defs>
+  <rect width="3840" height="2160" fill="url(#sky)"/>
+  <rect width="3840" height="2160" fill="url(#sun)"/>
+  <!-- horizon line -->
+  <line x1="0" y1="1300" x2="3840" y2="1300" stroke="#5f84ff" stroke-width="6"/>
+  <line x1="0" y1="1300" x2="3840" y2="1300" stroke="#5f84ff" stroke-width="30" stroke-opacity="0.4" filter="url(#blur)"/>
+  <!-- floor grid: perspective lines -->
+  <g stroke="url(#fade)" stroke-width="3" fill="none">
+    <line x1="1920" y1="1300" x2="-2400" y2="2160"/>
+    <line x1="1920" y1="1300" x2="-1200" y2="2160"/>
+    <line x1="1920" y1="1300" x2="0" y2="2160"/>
+    <line x1="1920" y1="1300" x2="960" y2="2160"/>
+    <line x1="1920" y1="1300" x2="1920" y2="2160"/>
+    <line x1="1920" y1="1300" x2="2880" y2="2160"/>
+    <line x1="1920" y1="1300" x2="3840" y2="2160"/>
+    <line x1="1920" y1="1300" x2="5040" y2="2160"/>
+    <line x1="1920" y1="1300" x2="6240" y2="2160"/>
+  </g>
+  <g stroke="#3d6dff" fill="none">
+    <line x1="0" y1="1330" x2="3840" y2="1330" stroke-opacity="0.45" stroke-width="2"/>
+    <line x1="0" y1="1380" x2="3840" y2="1380" stroke-opacity="0.38" stroke-width="2"/>
+    <line x1="0" y1="1460" x2="3840" y2="1460" stroke-opacity="0.3" stroke-width="3"/>
+    <line x1="0" y1="1580" x2="3840" y2="1580" stroke-opacity="0.22" stroke-width="3"/>
+    <line x1="0" y1="1760" x2="3840" y2="1760" stroke-opacity="0.15" stroke-width="4"/>
+    <line x1="0" y1="2020" x2="3840" y2="2020" stroke-opacity="0.09" stroke-width="4"/>
+  </g>
+  <!-- the shot, bouncing off the floor -->
+  <polyline points="700,520 1560,1300 2600,640" fill="none" stroke="#c9d4ff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  <polyline points="700,520 1560,1300 2600,640" fill="none" stroke="#8f7bff" stroke-width="44" stroke-opacity="0.25" stroke-linejoin="round" filter="url(#blur)"/>
+  <circle cx="2600" cy="640" r="20" fill="#ffffff"/>
+</svg>

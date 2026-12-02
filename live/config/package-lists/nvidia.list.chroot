@@ -1,0 +1,9 @@
+# NVIDIA driver from NVIDIA's debian13 repo (open kernel modules: required
+# for RTX 50 / Blackwell and recommended for Turing and newer).
+nvidia-open
+nvidia-settings
+nvidia-persistenced
+nvidia-vaapi-driver
+vulkan-tools
+mesa-utils
+mokutil

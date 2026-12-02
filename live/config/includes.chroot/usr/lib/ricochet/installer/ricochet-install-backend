@@ -1,0 +1,562 @@
+#!/usr/bin/python3
+"""Ricochet OS installer backend. Runs as root (via pkexec, live session only).
+
+Reads one JSON object on stdin:
+  {"disk": "/dev/nvme0n1", "fs": "ext4"|"btrfs", "encrypt": bool, "passphrase": str,
+   "locale": "en_US.UTF-8", "keymap": {"layout": "us", "variant": ""},
+   "timezone": "America/New_York", "fullname": str, "username": str,
+   "hostname": str, "password": str, "autologin": bool}
+
+Writes JSON lines on stdout:
+  {"progress": 0.42, "status": "Copying files…"}   {"log": "text"}
+  {"error": "message"}                              {"done": true}
+
+What it does mirrors the Calamares sequence this replaces: GPT partitioning
+(BIOS-boot + 1 GiB ESP [+ 1 GiB /boot when encrypted] + root), optional LUKS2,
+unsquashfs of the live image, fstab/crypttab, locale, keyboard, time zone,
+user, purge of live-only packages, initramfs, GRUB with shim (Secure Boot),
+the "Ricochet OS" firmware entry and the per-machine NVIDIA signing key.
+"""
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+SQUASHFS = "/run/live/medium/live/filesystem.squashfs"
+TARGET = "/mnt/ricochet-target"
+LUKS_NAME = "ricochet_root"
+LOG_PATH = "/var/log/ricochet-install.log"
+MIN_DISK = 32 * 1024**3
+LIVE_PACKAGES = ["calamares", "qt6-svg-plugins", "live-boot", "live-boot-initramfs-tools",
+                 "live-config", "live-config-systemd", "live-tools"]
+USER_GROUPS = ["users", "sudo", "audio", "video", "input", "render", "plugdev",
+               "netdev", "bluetooth", "lpadmin", "gamemode"]
+KERNEL_PARAMS = ("quiet splash loglevel=3 rd.udev.log_level=3 systemd.show_status=auto "
+                 "vt.global_cursor_default=0 nvidia-drm.modeset=1 nvidia-drm.fbdev=1")
+
+GUID_BIOS = "21686148-6449-6E6F-744E-656564454649"  # "Hah!IdontNeedEFI"
+GUID_ESP = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
+GUID_LINUX = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
+GUID_ROOT_X86_64 = "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"
+
+log_file = open(LOG_PATH, "a", buffering=1)
+secrets = []
+
+
+class InstallError(Exception):
+    pass
+
+
+def emit(**msg):
+    # If the window closed, keep going to a clean teardown instead of dying
+    # on a broken pipe with the disk still mounted.
+    try:
+        sys.stdout.write(json.dumps(msg) + "\n")
+        sys.stdout.flush()
+    except (BrokenPipeError, OSError):
+        pass
+
+
+def _cancel(signum, _frame):
+    raise InstallError(f"Cancelled (signal {signum}).")
+
+
+def scrub(text):
+    for s in secrets:
+        if s:
+            text = text.replace(s, "********")
+    return text
+
+
+def log(text):
+    text = scrub(text.rstrip("\n"))
+    log_file.write(text + "\n")
+    emit(log=text)
+
+
+def step(progress, status):
+    log(f"== {status}")
+    emit(progress=round(progress, 4), status=status)
+
+
+def run(argv, input=None, chroot=False, check=True, env=None):
+    """Run a command, log its output, raise InstallError on failure."""
+    if chroot:
+        argv = ["chroot", TARGET] + argv
+    log("$ " + " ".join(argv))
+    e = dict(os.environ, LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
+    if env:
+        e.update(env)
+    p = subprocess.run(argv, input=input, capture_output=True, text=True, env=e)
+    out = (p.stdout + p.stderr).strip()
+    if out:
+        log(out[-6000:])
+    if check and p.returncode != 0:
+        raise InstallError(f"{os.path.basename(argv[2] if chroot else argv[0])} failed "
+                           f"(exit {p.returncode}). See the log for details.")
+    return p
+
+
+def out(argv):
+    return subprocess.run(argv, capture_output=True, text=True).stdout.strip()
+
+
+def write(path, text, mode=0o644):
+    full = TARGET + path
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "w") as f:
+        f.write(text)
+    os.chmod(full, mode)
+
+
+# --------------------------------------------------------------- validation
+def live_disk():
+    """The disk the live system booted from (never install over it)."""
+    src = out(["findmnt", "-no", "SOURCE", "/run/live/medium"])
+    if not src:
+        return None
+    parent = out(["lsblk", "-no", "PKNAME", src]).splitlines()
+    return "/dev/" + parent[0] if parent and parent[0] else src
+
+
+def validate(cfg):
+    disk = cfg.get("disk", "")
+    if not re.fullmatch(r"/dev/[A-Za-z0-9]+", disk) or not os.path.exists(disk):
+        raise InstallError(f"Disk {disk!r} not found.")
+    if out(["lsblk", "-dno", "TYPE", disk]) != "disk":
+        raise InstallError(f"{disk} is not a whole disk.")
+    if disk == live_disk():
+        raise InstallError(f"{disk} holds the running live system.")
+    size = int(out(["lsblk", "-dbno", "SIZE", disk]) or 0)
+    if size < MIN_DISK:
+        raise InstallError(f"{disk} is too small: at least 32 GB is needed.")
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", cfg.get("username", "")):
+        raise InstallError("Invalid username.")
+    if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?", cfg.get("hostname", "")):
+        raise InstallError("Invalid computer name.")
+    names = {"root"}
+    for path in ("/etc/passwd", "/etc/group"):
+        with open(path) as f:
+            names |= {l.split(":")[0] for l in f if ":" in l}
+    if cfg["username"] in names:
+        raise InstallError(f"The username {cfg['username']} is used by the system.")
+    if not cfg.get("password"):
+        raise InstallError("A password is required.")
+    if re.search(r"[\r\n]", cfg["password"]):
+        raise InstallError("The password can't contain line breaks.")
+    if cfg.get("encrypt") and len(cfg.get("passphrase", "")) < 1:
+        raise InstallError("An encryption passphrase is required.")
+    if cfg.get("fs", "ext4") not in ("ext4", "btrfs"):
+        raise InstallError("Unsupported file system.")
+    if not os.path.exists(SQUASHFS):
+        raise InstallError("The Ricochet OS image was not found on the install medium.")
+
+
+# --------------------------------------------------------------- disk
+def partitions(disk):
+    rows = out(["lsblk", "-lnpo", "PATH,TYPE", disk]).splitlines()
+    return [r.split()[0] for r in rows if r.split()[1:] == ["part"]]
+
+
+def release_disk(disk):
+    """Free the disk for repartitioning: unmount, stop swap, and close any
+    LUKS, LVM or RAID devices stacked on it (e.g. left by a failed attempt or
+    unlocked in Files). Innermost devices first."""
+    if os.path.exists(f"/dev/mapper/{LUKS_NAME}"):
+        run(["cryptsetup", "close", LUKS_NAME], check=False)
+    rows = [l.split() for l in out(["lsblk", "-lnpo", "PATH,TYPE", disk]).splitlines()]
+    swaps = {l.split()[0] for l in open("/proc/swaps").read().splitlines()[1:] if l.strip()}
+    for path, typ in reversed([r for r in rows if len(r) == 2]):
+        if path in swaps:
+            run(["swapoff", path], check=False)
+        for mnt in out(["findmnt", "-rno", "TARGET", "-S", path]).splitlines():
+            run(["umount", mnt], check=False)
+            if os.path.ismount(mnt):
+                raise InstallError(f"{mnt} on this disk is in use. Close any open "
+                                   "files or apps using it, then try again.")
+        if typ == "crypt":
+            run(["cryptsetup", "close", path], check=False)
+        elif typ == "lvm":
+            run(["dmsetup", "remove", path], check=False)
+        elif typ.startswith("raid") and shutil.which("mdadm"):
+            run(["mdadm", "--stop", path], check=False)
+    run(["udevadm", "settle"], check=False)
+
+
+def partition(cfg):
+    disk, enc = cfg["disk"], cfg.get("encrypt", False)
+    release_disk(disk)
+    run(["wipefs", "-af", disk])
+    layout = ["label: gpt",
+              f"size=1MiB, type={GUID_BIOS}, name=\"bios\"",
+              f"size=1GiB, type={GUID_ESP}, name=\"EFI\""]
+    if enc:
+        layout.append(f"size=1GiB, type={GUID_LINUX}, name=\"boot\"")
+    layout.append(f"type={GUID_ROOT_X86_64}, name=\"Ricochet OS\"")
+    run(["sfdisk", "--wipe", "always", "--wipe-partitions", "always", disk],
+        input="\n".join(layout) + "\n")
+    run(["partprobe", disk], check=False)
+    run(["udevadm", "settle"], check=False)
+    for _ in range(20):
+        parts = partitions(disk)
+        if len(parts) == (4 if enc else 3):
+            break
+        time.sleep(0.5)
+    else:
+        raise InstallError("The new partitions did not appear.")
+    if enc:
+        return {"esp": parts[1], "boot": parts[2], "root": parts[3]}
+    return {"esp": parts[1], "boot": None, "root": parts[2]}
+
+
+def make_filesystems(cfg, parts):
+    run(["mkfs.vfat", "-F", "32", "-n", "EFI", parts["esp"]])
+    if parts["boot"]:
+        run(["mkfs.ext4", "-F", "-q", "-L", "boot", parts["boot"]])
+    root_dev = parts["root"]
+    if cfg.get("encrypt"):
+        key = cfg["passphrase"]
+        run(["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode",
+             "--key-file=-", root_dev], input=key)
+        run(["cryptsetup", "open", "--key-file=-", root_dev, LUKS_NAME], input=key)
+        root_dev = f"/dev/mapper/{LUKS_NAME}"
+    if cfg.get("fs") == "btrfs":
+        run(["mkfs.btrfs", "-f", "-q", "-L", "Ricochet", root_dev])
+    else:
+        run(["mkfs.ext4", "-F", "-q", "-L", "Ricochet", root_dev])
+    return root_dev
+
+
+BTRFS_OPTS = "noatime,compress=zstd:1"
+
+
+def mount_root(cfg, root_dev):
+    """Mount only the root file system. The system is unpacked onto it alone:
+    the image has hard links that unsquashfs can't create across a separate
+    /boot partition or /home subvolume ("Invalid cross-device link")."""
+    os.makedirs(TARGET, exist_ok=True)
+    if cfg.get("fs") == "btrfs":
+        run(["mount", root_dev, TARGET])
+        for sv in ("@", "@home"):
+            run(["btrfs", "subvolume", "create", f"{TARGET}/{sv}"])
+        run(["umount", TARGET])
+        run(["mount", "-o", f"subvol=@,{BTRFS_OPTS}", root_dev, TARGET])
+    else:
+        run(["mount", root_dev, TARGET])
+
+
+MOVE_TMP = "/mnt/ricochet-move"
+
+
+def move_into(dev, path, opts=None, vfat=False):
+    """Move what was unpacked at TARGET+path onto its own file system, then
+    mount that file system there."""
+    src = TARGET + path
+    os.makedirs(src, exist_ok=True)
+    os.makedirs(MOVE_TMP, exist_ok=True)
+    mount = ["mount"] + (["-o", opts] if opts else [])
+    run(mount + [dev, MOVE_TMP])
+    if os.listdir(src):
+        # vfat has no owners, modes or symlinks to preserve.
+        run(["cp", "-rT" if vfat else "-aT", src, MOVE_TMP])
+    run(["umount", MOVE_TMP])
+    for name in os.listdir(src):
+        p = os.path.join(src, name)
+        if os.path.isdir(p) and not os.path.islink(p):
+            shutil.rmtree(p)
+        else:
+            os.remove(p)
+    run(mount + [dev, src])
+
+
+def mount_rest(cfg, parts, root_dev):
+    """After the copy: /home (btrfs @home), /boot (encrypted installs), ESP."""
+    if cfg.get("fs") == "btrfs":
+        move_into(root_dev, "/home", f"subvol=@home,{BTRFS_OPTS}")
+    if parts["boot"]:
+        move_into(parts["boot"], "/boot")
+    move_into(parts["esp"], "/boot/efi", vfat=True)
+
+
+# --------------------------------------------------------------- copy
+def copy_system(lo, hi):
+    log(f"$ unsquashfs -f -percentage -d {TARGET} {SQUASHFS}")
+    p = subprocess.Popen(["unsquashfs", "-f", "-percentage", "-d", TARGET, SQUASHFS],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    last = -1
+    tail = []
+    try:
+        for line in p.stdout:
+            line = line.strip()
+            if line.isdigit():
+                pct = int(line)
+                if pct != last:
+                    last = pct
+                    emit(progress=round(lo + (hi - lo) * pct / 100, 4),
+                         status=f"Copying Ricochet OS to the disk… {pct}%")
+            elif line:
+                tail = (tail + [line])[-20:]
+    except BaseException:
+        p.kill()  # cancelled: stop writing before teardown unmounts
+        p.wait()
+        raise
+    if p.wait() != 0:
+        log("\n".join(tail))
+        raise InstallError("Copying the system failed. The install medium may be damaged.")
+    log("\n".join(tail[-3:]))
+
+
+def bind_mounts():
+    for d in ("dev", "proc", "sys", "run"):
+        os.makedirs(f"{TARGET}/{d}", exist_ok=True)
+        run(["mount", "--rbind", f"/{d}", f"{TARGET}/{d}"])
+        run(["mount", "--make-rslave", f"{TARGET}/{d}"])
+
+
+# --------------------------------------------------------------- configure
+def uuid(dev):
+    u = out(["blkid", "-s", "UUID", "-o", "value", dev])
+    if not u:
+        raise InstallError(f"Could not read the ID of {dev}.")
+    return u
+
+
+def write_fstab(cfg, parts, root_dev):
+    fs = cfg.get("fs", "ext4")
+    rid = uuid(root_dev)
+    lines = ["# /etc/fstab: written by the Ricochet OS installer.",
+             "# <file system>  <mount point>  <type>  <options>  <dump>  <pass>"]
+    if fs == "btrfs":
+        lines.append(f"UUID={rid}  /      btrfs  subvol=@,{BTRFS_OPTS}  0  0")
+        lines.append(f"UUID={rid}  /home  btrfs  subvol=@home,{BTRFS_OPTS}  0  0")
+    else:
+        lines.append(f"UUID={rid}  /  ext4  errors=remount-ro  0  1")
+    if parts["boot"]:
+        lines.append(f"UUID={uuid(parts['boot'])}  /boot  ext4  defaults  0  2")
+    lines.append(f"UUID={uuid(parts['esp'])}  /boot/efi  vfat  umask=0077  0  1")
+    write("/etc/fstab", "\n".join(lines) + "\n")
+    if cfg.get("encrypt"):
+        write("/etc/crypttab",
+              f"{LUKS_NAME} UUID={uuid(parts['root'])} none luks,discard,initramfs\n")
+    else:
+        write("/etc/crypttab", "# <target name> <source device> <key file> <options>\n")
+
+
+def configure_locale(cfg):
+    loc = cfg.get("locale") or "en_US.UTF-8"
+    supported = open(f"{TARGET}/usr/share/i18n/SUPPORTED").read().splitlines()
+    wanted = {loc, "en_US.UTF-8"}
+    gen = [l for l in supported if l.split()[0] in wanted]
+    if not any(l.split()[0] == loc for l in gen):
+        log(f"Locale {loc} is not supported; using en_US.UTF-8")
+        loc = "en_US.UTF-8"
+    write("/etc/locale.gen", "# Written by the Ricochet OS installer.\n" + "\n".join(gen) + "\n")
+    run(["locale-gen"], chroot=True)
+    write("/etc/default/locale", f"LANG={loc}\n")
+
+
+def configure_keyboard(cfg):
+    km = cfg.get("keymap") or {}
+    layout = re.sub(r"[^A-Za-z0-9_-]", "", km.get("layout") or "us") or "us"
+    variant = re.sub(r"[^A-Za-z0-9_-]", "", km.get("variant") or "")
+    write("/etc/default/keyboard",
+          'XKBMODEL="pc105"\n'
+          f'XKBLAYOUT="{layout}"\n'
+          f'XKBVARIANT="{variant}"\n'
+          'XKBOPTIONS=""\n'
+          'BACKSPACE="guess"\n')
+    # GNOME's per-user default comes from this system-wide setting.
+    source = f"{layout}+{variant}" if variant else layout
+    write("/etc/dconf/db/local.d/10-ricochet-keyboard",
+          "[org/gnome/desktop/input-sources]\n"
+          f"sources=[('xkb', '{source}')]\n")
+    run(["dconf", "update"], chroot=True, check=False)
+    # Console keymap for the boot-time passphrase prompt (goes into the
+    # initramfs, which is built later).
+    run(["setupcon", "--force", "--save-only"], chroot=True, check=False)
+
+
+def configure_timezone(cfg):
+    tz = cfg.get("timezone") or "UTC"
+    if not re.fullmatch(r"[A-Za-z0-9_+\-/]+", tz) or ".." in tz \
+            or not os.path.isfile(f"{TARGET}/usr/share/zoneinfo/{tz}"):
+        log(f"Unknown time zone {tz!r}; using UTC")
+        tz = "UTC"
+    lt = f"{TARGET}/etc/localtime"
+    if os.path.lexists(lt):
+        os.remove(lt)
+    os.symlink(f"/usr/share/zoneinfo/{tz}", lt)
+    write("/etc/timezone", tz + "\n")
+
+
+def configure_host(cfg):
+    host = cfg["hostname"]
+    write("/etc/hostname", host + "\n")
+    write("/etc/hosts",
+          "127.0.0.1\tlocalhost\n"
+          f"127.0.1.1\t{host}\n\n"
+          "::1\t\tlocalhost ip6-localhost ip6-loopback\n"
+          "ff02::1\t\tip6-allnodes\n"
+          "ff02::2\t\tip6-allrouters\n")
+    # A fresh machine-id is generated on first boot.
+    write("/etc/machine-id", "")
+    mid = f"{TARGET}/var/lib/dbus/machine-id"
+    if os.path.lexists(mid):
+        os.remove(mid)
+
+
+def configure_user(cfg):
+    user = cfg["username"]
+    existing = {l.split(":")[0] for l in open(f"{TARGET}/etc/group")}
+    groups = ",".join(g for g in USER_GROUPS if g in existing)
+    fullname = cfg.get("fullname", "").replace(":", " ").replace(",", " ").strip() or user
+    run(["useradd", "--create-home", "--user-group", "--shell", "/bin/bash",
+         "--comment", fullname, "--groups", groups, user], chroot=True)
+    run(["chpasswd"], input=f"{user}:{cfg['password']}\n", chroot=True)
+    run(["passwd", "--lock", "root"], chroot=True, check=False)
+    if cfg.get("autologin"):
+        path = f"{TARGET}/etc/gdm3/daemon.conf"
+        text = open(path).read() if os.path.exists(path) else "[daemon]\n"
+        text = re.sub(r"(?m)^\s*#?\s*AutomaticLogin(Enable)?\s*=.*\n", "", text)
+        if "[daemon]" not in text:
+            text = "[daemon]\n" + text
+        text = text.replace("[daemon]\n",
+                            f"[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin={user}\n", 1)
+        with open(path, "w") as f:
+            f.write(text)
+
+
+def remove_live_bits():
+    installed = [p for p in LIVE_PACKAGES
+                 if out(["chroot", TARGET, "dpkg-query", "-W", "-f=${Status}", p])
+                 .endswith("installed")]
+    if installed:
+        run(["apt-get", "purge", "-y", "--allow-remove-essential"] + installed,
+            chroot=True, check=False)
+    for path in ("/usr/lib/ricochet/installer", "/usr/share/applications/ricochet-install.desktop",
+                 "/usr/share/applications/ricochet-classic-installer.desktop",
+                 "/usr/share/polkit-1/actions/os.ricochet.installer.policy",
+                 "/etc/sudoers.d/live"):
+        full = TARGET + path
+        if os.path.isdir(full) and not os.path.islink(full):
+            shutil.rmtree(full)
+        elif os.path.lexists(full):
+            os.remove(full)
+
+
+def install_bootloader(cfg):
+    if not os.path.exists(f"{TARGET}/etc/default/grub"):
+        write("/etc/default/grub",
+              "# Ricochet OS settings live in /etc/default/grub.d/ricochet.cfg.\n"
+              "GRUB_DEFAULT=0\n"
+              "GRUB_TIMEOUT=3\n"
+              'GRUB_DISTRIBUTOR="Ricochet OS"\n'
+              f'GRUB_CMDLINE_LINUX_DEFAULT="{KERNEL_PARAMS}"\n'
+              'GRUB_CMDLINE_LINUX=""\n')
+    if os.path.isdir("/sys/firmware/efi"):
+        run(["grub-install", "--target=x86_64-efi", "--efi-directory=/boot/efi",
+             "--bootloader-id=debian", "--uefi-secure-boot", "--recheck"], chroot=True)
+        if not os.path.exists(f"{TARGET}/boot/efi/EFI/debian/shimx64.efi"):
+            log("WARNING: shim was not installed; Secure Boot will not work.")
+        sync_conf = "TARGET=x86_64-efi\n"
+    else:
+        run(["grub-install", "--target=i386-pc", "--recheck", cfg["disk"]], chroot=True)
+        sync_conf = f"TARGET=i386-pc\nDEVICE={stable_disk_path(cfg['disk'])}\n"
+    run(["update-grub"], chroot=True)
+    # GRUB/shim upgrades reinstall the boot loader the same way
+    # (/usr/lib/ricochet/bootloader-sync, run by apt).
+    write("/etc/ricochet/bootloader",
+          "# Written by the Ricochet installer; read by /usr/lib/ricochet/bootloader-sync.\n"
+          + sync_conf)
+    run(["/usr/lib/ricochet/bootloader-sync", "--record"], chroot=True, check=False)
+
+
+def stable_disk_path(disk):
+    """A /dev/disk/by-id name for the disk (survives sdX renames), else the disk itself."""
+    byid = "/dev/disk/by-id"
+    real = os.path.realpath(disk)
+    names = sorted(n for n in (os.listdir(byid) if os.path.isdir(byid) else [])
+                   if "-part" not in n and os.path.realpath(f"{byid}/{n}") == real)
+    # Prefer the bus/model names (ata-, nvme-, ...) over wwn-/eui. identifiers.
+    names.sort(key=lambda n: n.startswith(("wwn-", "nvme-eui.", "nvme-nvme.")))
+    return f"{byid}/{names[0]}" if names else disk
+
+
+# --------------------------------------------------------------- teardown
+def teardown():
+    run(["sync"], check=False)
+    if os.path.ismount(MOVE_TMP):
+        run(["umount", MOVE_TMP], check=False)
+    if os.path.ismount(TARGET):
+        run(["umount", "-R", TARGET], check=False)
+        if os.path.ismount(TARGET):
+            run(["umount", "-Rl", TARGET], check=False)
+    if os.path.exists(f"/dev/mapper/{LUKS_NAME}"):
+        run(["cryptsetup", "close", LUKS_NAME], check=False)
+
+
+def main():
+    try:
+        cfg = json.loads(sys.stdin.read())
+    except ValueError:
+        emit(error="Bad installer request.")
+        return 2
+    secrets.extend([cfg.get("password", ""), cfg.get("passphrase", "")])
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, _cancel)
+    log(f"Ricochet OS install started {time.ctime()}")
+    log("Request: " + json.dumps({k: v for k, v in cfg.items()
+                                  if k not in ("password", "passphrase")}))
+    try:
+        step(0.00, "Checking your computer…")
+        validate(cfg)
+        step(0.02, "Partitioning the disk…")
+        parts = partition(cfg)
+        step(0.04, "Encrypting the disk…" if cfg.get("encrypt") else "Formatting…")
+        root_dev = make_filesystems(cfg, parts)
+        mount_root(cfg, root_dev)
+        copy_system(0.06, 0.69)
+        mount_rest(cfg, parts, root_dev)
+        bind_mounts()
+        step(0.71, "Setting up the system…")
+        write_fstab(cfg, parts, root_dev)
+        configure_locale(cfg)
+        configure_keyboard(cfg)
+        configure_timezone(cfg)
+        configure_host(cfg)
+        step(0.74, "Creating your account…")
+        configure_user(cfg)
+        step(0.76, "Preparing the NVIDIA driver…")
+        run(["/usr/lib/ricochet/calamares-postinstall", TARGET])
+        step(0.80, "Removing live-session tools…")
+        remove_live_bits()
+        step(0.84, "Building the boot image…")
+        run(["update-initramfs", "-c", "-t", "-k", "all"], chroot=True)
+        step(0.92, "Installing the boot loader…")
+        install_bootloader(cfg)
+        run(["/usr/lib/ricochet/calamares-efilabel", TARGET], check=False)
+        step(0.98, "Finishing up…")
+        os.makedirs(f"{TARGET}/var/log/installer", exist_ok=True)
+        log_file.flush()
+        shutil.copy(LOG_PATH, f"{TARGET}/var/log/installer/ricochet-install.log")
+        os.chmod(f"{TARGET}/var/log/installer/ricochet-install.log", 0o600)
+        teardown()
+        step(1.0, "Done")
+        emit(done=True)
+        return 0
+    except InstallError as e:
+        log(f"ERROR: {e}")
+        emit(error=str(e))
+    except Exception as e:  # noqa: BLE001 - report anything to the UI
+        log(f"ERROR: unexpected {type(e).__name__}: {e}")
+        emit(error=f"Unexpected error: {e}")
+    teardown()
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

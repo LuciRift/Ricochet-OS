@@ -1,0 +1,31 @@
+#!/bin/sh
+# live-build configuration for Ricochet OS (Debian 13 "trixie", amd64).
+# The kernel comes from trixie-backports (pinned in config/archives) so the
+# NVIDIA open kernel modules (580+) always have a current kernel to build for.
+set -e
+
+lb config noauto \
+  --mode debian \
+  --distribution trixie \
+  --architectures amd64 \
+  --archive-areas "main contrib non-free non-free-firmware" \
+  --parent-archive-areas "main contrib non-free non-free-firmware" \
+  --security true \
+  --updates true \
+  --binary-images iso-hybrid \
+  --bootloaders "grub-efi,grub-pc" \
+  --debian-installer none \
+  --linux-flavours amd64 \
+  --linux-packages "linux-image linux-headers" \
+  --firmware-chroot true \
+  --firmware-binary true \
+  --apt-recommends true \
+  --debootstrap-options "--include=ca-certificates,gnupg" \
+  --cache-packages true \
+  --iso-application "Ricochet OS" \
+  --iso-publisher "Ricochet OS" \
+  --iso-volume "RICOCHET" \
+  --image-name "ricochet-os" \
+  --bootappend-live "boot=live components quiet splash loglevel=3 rd.udev.log_level=3 systemd.show_status=auto vt.global_cursor_default=0 nvidia-drm.modeset=1 nvidia-drm.fbdev=1 hostname=ricochet username=gamer" \
+  --bootappend-live-failsafe "boot=live components nosplash nomodeset hostname=ricochet username=gamer modprobe.blacklist=nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm" \
+  "${@}"

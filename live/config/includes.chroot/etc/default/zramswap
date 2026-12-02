@@ -1,0 +1,4 @@
+# Ricochet OS: compressed RAM swap instead of a swap partition.
+ALGO=zstd
+PERCENT=50
+PRIORITY=100

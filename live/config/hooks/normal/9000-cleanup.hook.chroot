@@ -1,0 +1,7 @@
+#!/bin/sh
+# Never ship the build-time DKMS signing key: each installed machine gets its
+# own (see /usr/lib/ricochet/calamares-postinstall).
+set -e
+rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub /var/lib/shim-signed/mok/MOK.*
+apt-get clean
+rm -rf /var/lib/apt/lists/*

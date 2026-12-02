@@ -1,0 +1,12 @@
+# Ricochet look on the GDM login screen (compiled by `dconf update` in
+# hooks/normal/0320-desktop-style).
+[org/gnome/shell]
+enabled-extensions=['ricochet-shell@ricochet-os']
+
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+accent-color='blue'
+font-name='Inter 11'
+
+[org/gnome/login-screen]
+logo='/usr/share/pixmaps/ricochet-login.png'

@@ -1,0 +1,14 @@
+# Ricochet shell defaults (compiled by `dconf update` in
+# hooks/normal/0320-desktop-style). Users can change these.
+#
+# Blur my Shell: panels, the dash and app folders stay GNOME's own dark gray.
+# Blurring them would tint them with the (blue) wallpaper. The overview and
+# lock screen keep their blur: that is the wallpaper itself.
+[org/gnome/shell/extensions/blur-my-shell/panel]
+blur=false
+
+[org/gnome/shell/extensions/blur-my-shell/dash-to-dock]
+blur=false
+
+[org/gnome/shell/extensions/blur-my-shell/appfolder]
+blur=false

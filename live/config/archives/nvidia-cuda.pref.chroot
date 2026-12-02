@@ -1,0 +1,19 @@
+# Only the GPU driver stack comes from NVIDIA's repo (Debian's own 550 driver
+# cannot drive RTX 50 / Blackwell). Debian keeps everything else.
+Package: *
+Pin: origin developer.download.nvidia.com
+Pin-Priority: 100
+
+# Every NVIDIA driver package must come from NVIDIA's repo at one version.
+# Mixing in Debian's 550 builds of libglx-nvidia0, libegl-nvidia0 etc. breaks
+# the dependency chain. Packages NVIDIA doesn't ship (nvidia-vaapi-driver)
+# are unaffected and still come from Debian.
+Package: *nvidia* libcuda* libnvcuvid* libnvoptix* libnvidia* libxnvctrl*
+Pin: origin developer.download.nvidia.com
+Pin-Priority: 1000
+
+# Same for the 32-bit (i386) driver libraries Steam needs: apt matches pins
+# against "name:arch" for foreign-architecture packages.
+Package: *nvidia*:i386 libcuda*:i386 libnvcuvid*:i386 libnvidia*:i386
+Pin: origin developer.download.nvidia.com
+Pin-Priority: 1000

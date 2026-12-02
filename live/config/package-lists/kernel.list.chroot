@@ -1,0 +1,12 @@
+# Kernel itself is added by live-build (--linux-packages). Pinned to
+# trixie-backports via config/archives/trixie-backports.pref.chroot.
+firmware-linux
+firmware-linux-nonfree
+firmware-misc-nonfree
+firmware-realtek
+firmware-iwlwifi
+firmware-atheros
+intel-microcode
+amd64-microcode
+build-essential
+dkms
