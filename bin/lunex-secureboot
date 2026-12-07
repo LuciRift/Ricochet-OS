@@ -1,0 +1,195 @@
+#!/bin/bash
+# lunex-secureboot -- enroll a Machine Owner Key so an unsigned NVIDIA module
+# will load with Secure Boot enabled.
+#
+# You should not normally need this. Where Canonical ships a prebuilt, signed
+# module for your kernel, lunex uses it and Secure Boot just works. This is the
+# fallback for a kernel with no signed module -- typically the extra HWE kernel
+# from module 30.
+#
+# The enrollment password is asked for here and used once, at the next boot, in
+# the firmware's MokManager screen. It is never stored and never written into
+# any file this kit ships.
+#
+#   sudo lunex-secureboot            enroll (generates a key if needed)
+#   sudo lunex-secureboot --status   report state and change nothing
+
+set -euo pipefail
+
+MOK_DIR=/var/lib/shim-signed/mok
+MOK_KEY="$MOK_DIR/MOK.priv"
+MOK_DER="$MOK_DIR/MOK.der"
+DKMS_CONF=/etc/dkms/framework.conf.d/lunex-mok.conf
+
+if [[ -t 1 ]]; then
+    R=$'\033[0m'; B=$'\033[1m'; GRN=$'\033[32m'; RED=$'\033[31m'; YEL=$'\033[33m'
+else
+    R=''; B=''; GRN=''; RED=''; YEL=''
+fi
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '  %s[ ok ]%s %s\n' "$GRN" "$R" "$*"; }
+warn() { printf '  %s[warn]%s %s\n' "$YEL" "$R" "$*" >&2; }
+die()  { printf '  %s[fail]%s %s\n' "$RED" "$R" "$*" >&2; exit 1; }
+
+STATUS_ONLY=0
+[[ "${1:-}" == "--status" ]] && STATUS_ONLY=1
+
+command -v mokutil >/dev/null 2>&1 || die "mokutil is not installed: apt install mokutil"
+
+sb_state="$(mokutil --sb-state 2>&1 | head -1)"
+printf '%sSecure Boot:%s %s\n' "$B" "$R" "$sb_state"
+
+krel="$(uname -r)"
+ko="$(modinfo -k "$krel" -n nvidia 2>/dev/null || true)"
+signer="$(modinfo -k "$krel" -F signer nvidia 2>/dev/null | head -1 || true)"
+
+if [[ -n "$ko" ]]; then
+    say "NVIDIA module: $ko"
+    if [[ -n "$signer" ]]; then
+        say "Signed by:     $signer"
+    else
+        say "Signed by:     ${RED}nothing -- the module is unsigned${R}"
+    fi
+else
+    warn "no NVIDIA module found for kernel $krel"
+fi
+
+if [[ -f "$MOK_DER" ]]; then
+    say "MOK key:       $MOK_DER (exists)"
+    if mokutil --list-enrolled 2>/dev/null | grep -qi 'lunex\|DKMS\|Machine Owner'; then
+        ok "a Machine Owner Key appears to be enrolled already"
+    elif mokutil --list-new 2>/dev/null | grep -q .; then
+        warn "a key import is already pending -- reboot and choose 'Enroll MOK'"
+    fi
+else
+    say "MOK key:       none yet"
+fi
+
+if (( STATUS_ONLY )); then
+    exit 0
+fi
+
+# --- is anything actually needed? ------------------------------------------
+
+case "$sb_state" in
+    *disabled*)
+        ok "Secure Boot is disabled, so unsigned modules load fine."
+        say "Nothing to do. Run this again if you turn Secure Boot on."
+        exit 0
+        ;;
+    *"not supported"*)
+        ok "This machine has no Secure Boot. Nothing to do."
+        exit 0
+        ;;
+esac
+
+case "$signer" in
+    *Canonical*|*Ubuntu*)
+        ok "The module is signed by $signer, which the firmware already trusts."
+        say "No MOK enrollment is needed."
+        exit 0
+        ;;
+esac
+
+[[ "$(id -u)" -eq 0 ]] || die "this needs root: sudo lunex-secureboot"
+
+# --- key -------------------------------------------------------------------
+
+install -d -m 0700 "$MOK_DIR"
+
+if [[ ! -f "$MOK_KEY" ]] || [[ ! -f "$MOK_DER" ]]; then
+    say ""
+    say "${B}Generating a Machine Owner Key for this machine${R}"
+    say "It is unique to this computer and never leaves it."
+    openssl req -new -x509 -nodes -days 36500 -newkey rsa:2048 \
+        -keyout "$MOK_KEY" \
+        -outform DER -out "$MOK_DER" \
+        -subj "/CN=Lunex OS module signing key ($(hostname))/" 2>/dev/null \
+        || die "could not generate the key"
+    chmod 0600 "$MOK_KEY"
+    chmod 0644 "$MOK_DER"
+    ok "key written to $MOK_DER"
+fi
+
+# Tell DKMS to use it, so every future kernel update signs automatically
+# rather than needing this tool again. Letting DKMS do the signing is also
+# why we do not sign modules by hand: Ubuntu compresses modules, sign-file
+# only works on uncompressed .ko, and a manual loop would have to
+# decompress, sign and recompress for every module and every kernel.
+if [[ ! -f "$DKMS_CONF" ]]; then
+    install -d -m 0755 "$(dirname "$DKMS_CONF")"
+    cat > "$DKMS_CONF" <<EOF
+# Installed by lunex-secureboot.
+# Sign DKMS modules with this machine's Machine Owner Key, so kernel updates
+# keep working without re-running anything.
+mok_signing_key="$MOK_KEY"
+mok_certificate="$MOK_DER"
+EOF
+    ok "DKMS will sign future builds with this key"
+fi
+
+# --- rebuild and sign what is already built --------------------------------
+
+if command -v dkms >/dev/null 2>&1; then
+    say ""
+    say "${B}Rebuilding DKMS modules so they are signed${R}"
+    if dkms autoinstall --force >/dev/null 2>&1; then
+        ok "DKMS rebuild finished"
+    else
+        warn "dkms autoinstall reported a problem; continuing"
+        dkms status 2>&1 | sed 's/^/        /' || true
+    fi
+    update-initramfs -u -k all >/dev/null 2>&1 || warn "update-initramfs reported a problem"
+fi
+
+# --- enroll ----------------------------------------------------------------
+
+say ""
+say "${B}Enrollment password${R}"
+say "You will type this ONCE more, at the next boot, in the firmware's"
+say "MokManager screen. Then it is never needed again."
+say ""
+say "${YEL}Two things that trip people up:${R}"
+say "  * MokManager uses a US keyboard layout regardless of yours."
+say "    Stick to letters and digits."
+say "  * There is no retry. If you forget it, run this tool again to"
+say "    replace the pending request."
+say ""
+
+hashfile="$(mktemp)"
+# shellcheck disable=SC2064
+trap "rm -f '$hashfile'" EXIT
+
+# mokutil prompts for the password itself, twice, and reads it with getpass()
+# so it never appears in the process list or in shell history. That is why the
+# password is not passed as an argument here.
+if ! mokutil --generate-hash > "$hashfile"; then
+    die "password entry failed or was cancelled"
+fi
+[[ -s "$hashfile" ]] || die "no password hash was produced"
+
+# Drop any previous pending request, so repeated runs do not stack up
+# several MokManager prompts.
+mokutil --revoke-import >/dev/null 2>&1 || true
+
+if mokutil --import "$MOK_DER" --hash-file "$hashfile"; then
+    ok "key import requested"
+else
+    die "mokutil --import failed"
+fi
+
+# The MOK screen times out after 10 seconds by default and then just boots,
+# which looks like the enrollment silently failing.
+mokutil --timeout -1 >/dev/null 2>&1 || warn "could not disable the MokManager timeout"
+
+say ""
+say "${GRN}${B}Next steps${R}"
+say "  1. Reboot."
+say "  2. A blue MokManager screen appears. Choose ${B}Enroll MOK${R},"
+say "     then ${B}Continue${R}, then ${B}Yes${R}, and enter the password."
+say "  3. It reboots. Then check it worked:"
+say "       lunex-verify"
+say "       mokutil --list-enrolled | grep -i lunex"
+say ""
+say "If you skip the MokManager screen, nothing is enrolled and the NVIDIA"
+say "module still will not load. Run this tool again to retry."

@@ -1,0 +1,14 @@
+# Everything in this kit runs on Linux. CRLF in a shell script produces
+# "bad interpreter: /bin/bash^M", so force LF regardless of the authoring host.
+* text=auto eol=lf
+
+*.sh      text eol=lf
+*.conf    text eol=lf
+*.css     text eol=lf
+*.md      text eol=lf
+lunex-setup      text eol=lf
+bin/lunex-*      text eol=lf
+
+*.png     binary
+*.jpg     binary
+*.svg     text eol=lf

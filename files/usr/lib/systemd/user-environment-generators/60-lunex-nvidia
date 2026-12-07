@@ -1,0 +1,55 @@
+#!/bin/sh
+# Installed by lunex. Remove with: sudo lunex-setup --uninstall
+#
+# A generator rather than a static environment file, deliberately.
+#
+# Setting LIBVA_DRIVER_NAME=nvidia unconditionally breaks hardware video
+# decode the moment a display cable moves to the motherboard, because then
+# VA-API should be going to the AMD iGPU instead. So the NVIDIA-specific
+# variables are emitted only when the NVIDIA driver is loaded AND an
+# NVIDIA-driven output is actually connected.
+#
+# Output format: one KEY=value per line, read by systemd --user.
+
+set -eu
+
+# Proton/DXVK features are safe to set regardless of which GPU is driving the
+# display: they only do anything when a game runs on NVIDIA.
+# These two are what enable DLSS and Reflex under Proton.
+echo "PROTON_ENABLE_NVAPI=1"
+echo "PROTON_ENABLE_NGX_UPDATER=1"
+echo "DXVK_ENABLE_NVAPI=1"
+# Keep compiled shaders on disk. Blackwell shader compilation is the main
+# cause of first-run stutter.
+echo "__GL_SHADER_DISK_CACHE=1"
+
+# No NVIDIA driver loaded -> nothing further.
+[ -e /dev/nvidiactl ] || exit 0
+
+# Is any connected display actually on the NVIDIA card?
+nvidia_has_output=0
+for card in /sys/class/drm/card[0-9]*; do
+    [ -L "$card/device/driver" ] || continue
+    case "$(basename "$(readlink -f "$card/device/driver")")" in
+        nvidia*) ;;
+        *) continue ;;
+    esac
+    for connector in "$card"-*; do
+        [ -r "$connector/status" ] || continue
+        if [ "$(cat "$connector/status")" = "connected" ]; then
+            nvidia_has_output=1
+            break
+        fi
+    done
+    [ "$nvidia_has_output" = 1 ] && break
+done
+
+[ "$nvidia_has_output" = 1 ] || exit 0
+
+echo "LIBVA_DRIVER_NAME=nvidia"
+# Required by nvidia-vaapi-driver 0.0.10+ under Wayland. Without it decode
+# silently never engages and everything falls back to software.
+echo "NVD_BACKEND=direct"
+echo "VDPAU_DRIVER=nvidia"
+# Firefox needs this to use VA-API from its RDD process.
+echo "MOZ_DISABLE_RDD_SANDBOX=1"
