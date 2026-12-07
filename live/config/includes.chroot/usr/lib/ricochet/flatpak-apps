@@ -1,5 +1,0 @@
-# Flathub apps that ship with Ricochet OS (sourced by the build hook
-# 0250-flatpaks and by firstboot-flatpaks).
-RICOCHET_FLATPAKS="me.proton.Mail me.proton.Pass com.protonvpn.www com.heroicgameslauncher.hgl net.davidotek.pupgui2 net.lutris.Lutris com.github.tchx84.Flatseal"
-# MangoHud + gamescope layers for Flatpak games and launchers.
-RICOCHET_FLATPAK_LAYERS="org.freedesktop.Platform.VulkanLayer.MangoHud//24.08 org.freedesktop.Platform.VulkanLayer.gamescope//24.08"

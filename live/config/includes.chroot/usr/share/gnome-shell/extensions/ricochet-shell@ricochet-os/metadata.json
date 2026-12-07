@@ -1,9 +1,0 @@
-{
-  "uuid": "ricochet-shell@ricochet-os",
-  "name": "Ricochet Shell",
-  "description": "Ricochet OS look for GNOME Shell: rounded pill buttons and menus, Ricochet blue accents, Ricochet menu and login screen.",
-  "shell-version": ["48", "49"],
-  "session-modes": ["user", "unlock-dialog", "gdm"],
-  "url": "https://github.com/LuciRift/Ricochet-OS",
-  "version": 1
-}

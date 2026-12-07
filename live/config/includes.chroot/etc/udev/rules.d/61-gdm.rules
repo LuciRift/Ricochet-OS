@@ -1,2 +1,0 @@
-# Ricochet OS: intentionally empty. Overrides /usr/lib/udev/rules.d/61-gdm.rules
-# so GNOME runs on Wayland with the NVIDIA driver.
