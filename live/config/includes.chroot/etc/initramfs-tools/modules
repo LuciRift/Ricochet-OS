@@ -2,9 +2,7 @@
 # efivarfs: mounted early on UEFI machines (without it boot prints
 # "unknown filesystem type 'efivarfs'").
 efivarfs
-# NVIDIA early KMS: the boot splash and GDM use the GPU's native mode from the
-# first frame. Harmless on non-NVIDIA machines.
-nvidia
-nvidia_modeset
-nvidia_uvm
-nvidia_drm
+# Not NVIDIA: its modules pull ~90 MB of GPU firmware into the initramfs,
+# which the firmware/GRUB then has to read from a USB stick before Linux
+# even starts. nvidia loads from the root file system a few seconds later
+# and takes the screen over from the boot splash.

@@ -7,5 +7,5 @@ Icon=ricochet
 Terminal=false
 Categories=System;
 StartupNotify=true
-StartupWMClass=os.ricochet.Installer
+StartupWMClass=calamares
 Keywords=install;installer;setup;disk;

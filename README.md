@@ -15,7 +15,7 @@ It runs on any 64-bit PC (UEFI or BIOS, any GPU or none). It is tuned for one re
 | **Gaming** | Steam (with 32-bit NVIDIA and Mesa drivers), **Proton-GE** preinstalled for Steam, Proton NVAPI/DLSS enabled, GameMode (CPU to performance while playing), MangoHud + GOverlay, vkBasalt, gamescope, Wine, controller udev rules. Heroic, Lutris, ProtonUp-Qt and Flatseal from Flathub. |
 | **Tuning** | First login sets every monitor to its native resolution at its **highest refresh rate** with VRR (`ricochet-display-tune`). `vm.max_map_count=2147483642` (SteamOS value), split-lock mitigation off, zram swap (25%, zstd), `none` I/O scheduler on SSDs, weekly TRIM, BBR, Wi-Fi power saving off, 5 ms PipeWire latency, a 12 GB shader cache. |
 | **Default apps** | **Brave Origin** (Brave without AI, crypto, Rewards or VPN; free on Linux) as the browser, **Proton Mail** (official `.deb`) for mail links, **Proton VPN** (official apt repo), **Proton Pass** (Flathub). No Firefox, no other mail client. |
-| **Installer** | The Ricochet installer (GTK4 / libadwaita): erase a disk, ext4 or btrfs (zstd), optional LUKS2 encryption, UEFI with Secure Boot or legacy BIOS. Disks with Windows on them are flagged and never pre-selected. Its "Something else" option opens Calamares for dual boot on one disk and manual partitions. With Secure Boot on, each install gets its **own** module-signing key and a random one-time enrollment password (see below). |
+| **Installer** | Calamares, opened by itself in the live session (and first in the dock): erase a disk, install next to Windows, or your own partitions; ext4 or btrfs, optional encryption, UEFI with Secure Boot or legacy BIOS. It removes itself and the live-session tools from the installed system. With Secure Boot on, each install gets its **own** NVIDIA module-signing key (see below). |
 | **Any PC** | Nothing to set up by hand, with or without an NVIDIA GPU. AMD, Intel and virtual graphics use Mesa (OpenGL + Vulkan, 32-bit too); NVIDIA cards older than RTX 20 (not supported by NVIDIA's open modules) get the open-source nouveau driver automatically (`ricochet-gpu-fallback`, every boot, so swapping cards works). NVIDIA services and environment variables only switch on with an NVIDIA GPU, and the installer only asks for the Secure Boot key when one is present. Also built in: printing (driverless USB/network printers), firmware updates (fwupd, in COSMIC Store), phones and network shares in Files, AppImages, auto-rotate, Intel thermal management, a low-memory guard (systemd-oomd), automatic Debian security updates and daily Flatpak updates (never while a game runs). |
 | **Fallback** | The boot menu's *safe graphics* entry blacklists NVIDIA and uses `nomodeset`, for when a GPU driver misbehaves. |
 
@@ -94,17 +94,17 @@ gamemoded -s                                   # while a game runs: active
 
 The live ISO boots with Secure Boot through Debian's signed shim and GRUB. The NVIDIA modules on the ISO are **not** trusted by your firmware, so with Secure Boot on the *live* session uses the fallback driver. Disable Secure Boot for a full-speed live session.
 
-When you **install** with Secure Boot on, the installer creates a signing key unique to your machine, re-signs the NVIDIA modules with it, and queues the key for enrollment with a **random one-time password**, shown on the installer's last page (write it down). It is never stored on disk or in the install log. On the first reboot a blue **MOK management** screen appears and waits for you (no countdown):
+When you **install** with Secure Boot on, the installer creates a signing key unique to your machine and re-signs the NVIDIA modules with it. Secure Boot only trusts that key once you approve it, so on PCs with an NVIDIA GPU a terminal window opens at your **first sign-in** and walks you through it (nothing opens on other PCs):
 
-1. Choose **Enroll MOK**, then **Continue**, then **Yes**.
-2. Type the one-time password from the installer.
-3. Choose **Reboot**.
+1. Type your password, then make up a short one-time code (letters and digits) and type it twice.
+2. Restart. A blue **MOK management** screen appears and waits for you (no countdown).
+3. Choose **Enroll MOK**, **Continue**, **Yes**, type the same code, then **Reboot**.
 
-If you skipped it, or turn Secure Boot on later, open **Ricochet Hub > Graphics & Driver**: the Secure Boot row shows whether the key is enrolled and has an **Enroll key** button, which asks you to choose a new one-time password (or run `sudo /usr/lib/ricochet/mok-enroll`). Then restart and follow the steps above. Calamares installs (**Something else**) always use the Hub button, since Calamares can't show the password.
+The window comes back at each sign-in until the key is enrolled, and also if you turn Secure Boot on later (or run `sudo /usr/lib/ricochet/mok-enroll` yourself).
 
 Your PC's boot menu lists the installed system as **Ricochet OS**. On the EFI partition its files live in `EFI/debian`, because Debian's Secure Boot-signed GRUB only looks there (Mint, Pop!_OS and Zorin use `EFI/ubuntu` for the same reason). Because of that, Ricochet OS and a regular Debian install can't share one EFI partition.
 
-**Boot loader updates.** Ricochet doesn't install Debian's `grub-efi-amd64` / `grub-pc` packages: their upgrade script would name the EFI folder after the distributor (`EFI/ricochet`), where the signed GRUB can't find its config. Instead, after every apt run `/usr/lib/ricochet/bootloader-sync` checks whether GRUB or shim was upgraded and, if so, reruns the installer's own `grub-install` (`EFI/debian` with Secure Boot, or the BIOS disk from `/etc/ricochet/bootloader`). Kernel updates refresh the boot menu through GRUB's usual `zz-update-grub` hook. Calamares installs (**Something else**) get it on UEFI; on legacy BIOS they don't, because Calamares lets you put GRUB on any disk (after a GRUB upgrade there, run `sudo grub-install /dev/<disk>`).
+**Boot loader updates.** Ricochet doesn't install Debian's `grub-efi-amd64` / `grub-pc` packages: their upgrade script would name the EFI folder after the distributor (`EFI/ricochet`), where the signed GRUB can't find its config. Instead, after every apt run `/usr/lib/ricochet/bootloader-sync` checks whether GRUB or shim was upgraded and, if so, reruns the installer's own `grub-install` (`EFI/debian` with Secure Boot, or the BIOS disk from `/etc/ricochet/bootloader`). Kernel updates refresh the boot menu through GRUB's usual `zz-update-grub` hook. On UEFI that is automatic; on legacy BIOS it isn't, because the installer lets you put GRUB on any disk (after a GRUB upgrade there, run `sudo grub-install /dev/<disk>`).
 
 ## Layout
 
@@ -114,7 +114,7 @@ live/auto/                     live-build config (lb config flags)
 live/config/archives/          apt sources + pins (trixie-backports, NVIDIA, Brave, Proton VPN, no-X11)
 live/config/package-lists/     packages in the image
 live/config/hooks/normal/      build-time scripts (multiarch + Steam, NVIDIA checks, desktop, branding, cleanup)
-live/config/includes.chroot/   files copied into the image (Hub, installer, COSMIC defaults, tuning, services)
+live/config/includes.chroot/   files copied into the image (installer setup, COSMIC defaults, tuning, services)
 branding/                      SVG art (rendered to PNG at build time)
 scripts/                       build.ps1 / build.sh / setup-wsl.sh / test-vm.sh / test-vm.ps1
 ```

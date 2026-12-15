@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Ricochet OS Secure Boot check
+Exec=/usr/lib/ricochet/secureboot-check
+NoDisplay=true
+OnlyShowIn=COSMIC;
+X-GNOME-Autostart-Delay=5

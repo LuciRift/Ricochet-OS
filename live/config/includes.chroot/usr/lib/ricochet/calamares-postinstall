@@ -28,7 +28,7 @@ for kdir in "$ROOT"/lib/modules/*; do
 done
 
 # The installer launcher only makes sense in the live session.
-rm -f "$ROOT/usr/share/applications/ricochet-install.desktop"
+rm -f "$ROOT/usr/share/applications/ricochet-install.desktop" "$ROOT/usr/bin/ricochet-installer"
 
 # GRUB/shim upgrades reinstall the boot loader (/usr/lib/ricochet/bootloader-sync).
 # The Ricochet installer has already written its settings; for Calamares, cover
@@ -50,15 +50,16 @@ fi
 # makes up that password, passes it in RICOCHET_MOK_PASSWORD and shows it on
 # its last page. On the next boot the blue "MOK management" screen appears:
 # Enroll MOK -> Continue -> Yes -> the password -> Reboot.
-# Calamares (the fallback installer) has no way to show a password, so there
-# the key is only created, and Ricochet Hub > Graphics & Driver > Enroll key
-# finishes the job after first boot.
+# Calamares has no way to show a password, so with it the key is only
+# created here. At the first sign-in, secureboot-check (autostart) notices
+# that Secure Boot is blocking the NVIDIA driver and opens a terminal that
+# walks through enrolling the key with a code the owner makes up.
 # With Secure Boot off: just create the key, so turning Secure Boot on later
-# only needs that same Enroll key button (or `sudo /usr/lib/ricochet/mok-enroll`).
+# is handled the same way.
 
 # PCs without an NVIDIA GPU (AMD, Intel or virtual graphics, which run on
-# Mesa) get the key too, so an NVIDIA card added later only needs the Hub's
-# Enroll key button, but no enrollment screen on the first boot.
+# Mesa) get the key too, so an NVIDIA card added later is handled the same
+# way, but no enrollment screen on the first boot.
 has_nvidia=false
 for dev in /sys/bus/pci/devices/*; do
   [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] || continue
@@ -106,9 +107,9 @@ elif $sb_enabled; then
   if ! $queued; then
     cat > "$ROOT/etc/motd" <<'EOM'
 Ricochet OS: Secure Boot is on. If the NVIDIA driver isn't loaded
-(nvidia-smi fails), enroll this machine's signing key: Ricochet Hub >
-Graphics & Driver > Enroll key (or: sudo /usr/lib/ricochet/mok-enroll),
-then restart, choose Enroll MOK and type the one-time password you chose.
+(nvidia-smi fails), enroll this machine's signing key: sign in to COSMIC
+(a window opens to guide you) or run: sudo /usr/lib/ricochet/mok-enroll
+Then restart, choose Enroll MOK and type the one-time code you chose.
 EOM
   fi
 fi

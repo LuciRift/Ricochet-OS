@@ -12,7 +12,8 @@
 # The MOK screen uses a US keyboard layout, so keep it to plain letters and
 # digits.
 #
-# Run as root (the Ricochet Hub runs it through pkexec).
+# Run as root. On installed systems, secureboot-check opens a terminal that
+# runs it with sudo when Secure Boot is blocking the NVIDIA driver.
 set -e
 ROOT="${1:-}"
 KEY="$ROOT/var/lib/dkms/mok.pub"
@@ -31,10 +32,14 @@ if [ -z "$PASSWORD" ] && [ ! -t 0 ]; then
 fi
 if [ -z "$PASSWORD" ] && [ -t 0 ]; then
   stty -echo 2>/dev/null || true
-  printf 'One-time password for the Secure Boot key screen: ' >&2
+  printf 'One-time code for the Secure Boot key screen: ' >&2
   IFS= read -r PASSWORD || true
+  printf '\nType it again: ' >&2
+  IFS= read -r again || true
   stty echo 2>/dev/null || true
   echo >&2
+  [ "$PASSWORD" = "$again" ] || { echo "mok-enroll: the two codes don't match" >&2; exit 2; }
+  unset again
 fi
 [ -n "$PASSWORD" ] || { echo "mok-enroll: no password given" >&2; exit 2; }
 # mokutil accepts 1-256 characters; shim's screen can't type non-ASCII.

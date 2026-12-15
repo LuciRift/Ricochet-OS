@@ -1,4 +1,6 @@
 #!/bin/sh
-# Ricochet OS installer (live session). The classic Calamares installer stays
-# available from the installer's "Something else" option.
-exec /usr/lib/ricochet/run-gtk installer /usr/bin/python3 /usr/lib/ricochet/installer/ricochet_installer.py "$@"
+# Ricochet OS installer (live session only): Calamares, run as root.
+# The live user has passwordless sudo. Keep the Wayland session's variables
+# so Calamares (Qt) opens on the COSMIC desktop; Xwayland is the fallback.
+exec sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,XDG_SESSION_TYPE,XDG_CURRENT_DESKTOP,DISPLAY,XAUTHORITY,LANG,LC_ALL \
+  env QT_QPA_PLATFORM='wayland;xcb' calamares "$@"

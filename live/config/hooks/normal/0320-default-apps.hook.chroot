@@ -57,19 +57,26 @@ application/pdf=$B
 x-scheme-handler/mailto=$M
 EOM
 cp /etc/xdg/mimeapps.list /etc/xdg/cosmic-mimeapps.list
-# The Hub reads the real desktop-file names from here.
 printf 'BROWSER=%s\nMAIL=%s\n' "$B" "$M" > /usr/share/ricochet/default-apps
 
 # --- Installers --------------------------------------------------------------
+# Calamares is the installer; "Install Ricochet OS" (ricochet-install.desktop)
+# opens it, so hide its own generic "Install System" entry.
 C=/usr/share/applications/calamares.desktop
 if [ -f "$C" ] && ! grep -q '^NoDisplay=true' "$C"; then
   sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$C"
 fi
-[ -x /usr/lib/ricochet/installer/ricochet-install-backend ] || {
-  echo "ERROR: installer backend missing or not executable" >&2; exit 1; }
 python3 -c 'import ast,sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' \
-  /usr/lib/ricochet/installer/ricochet_installer.py \
-  /usr/lib/ricochet/installer/ricochet-install-backend \
-  /usr/lib/ricochet/hub/ricochet_hub.py \
   /usr/bin/ricochet-display-tune
+
+# Only COSMIC apps in search: hide the settings/helper entries that KDE and
+# Qt libraries bring along (Proton Mail needs kde-cli-tools), plus terminal
+# and help viewers that COSMIC has its own versions of.
+for n in kdesystemsettings org.kde.kded6 org.kde.keditfiletype org.kde.kiod6 \
+         org.kde.kwalletd6 org.kde.plasma.settings.open systemsettings \
+         qt5ct qt6ct vim yelp nm-connection-editor; do
+  f=/usr/share/applications/$n.desktop
+  [ -f "$f" ] || continue
+  grep -q '^NoDisplay=true' "$f" || sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"
+done
 echo "default apps OK: browser=$B mail=$M"

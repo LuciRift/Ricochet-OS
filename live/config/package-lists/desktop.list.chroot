@@ -42,9 +42,4 @@ sudo
 # Default apps (Proton Mail is a .deb installed by hooks/normal/0330-default-apps)
 brave-origin
 proton-vpn-gtk-app
-# Ricochet Hub / installer (GTK4 + libadwaita, Python)
-python3-gi
-gir1.2-gtk-4.0
-gir1.2-adw-1
-gir1.2-gnomedesktop-4.0
 gparted

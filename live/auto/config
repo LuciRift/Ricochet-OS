@@ -23,6 +23,8 @@ lb config noauto \
   --apt-recommends true \
   --debootstrap-options "--include=ca-certificates,gnupg" \
   --cache-packages true \
+  --chroot-squashfs-compression-type zstd \
+  --chroot-squashfs-compression-level 15 \
   --iso-application "Ricochet OS" \
   --iso-publisher "Ricochet OS" \
   --iso-volume "RICOCHET" \

@@ -1,0 +1,7 @@
+# Ricochet OS: COSMIC only. These come in only as Recommends of libraries
+# (KDE's kio6, cosmic-settings-daemon, file-roller) and would show up as
+# KDE/Qt settings apps and a help viewer next to COSMIC's own. Priority -1:
+# apt never installs them.
+Package: systemsettings kactivitymanagerd qt5ct qt6ct yelp plasma-workspace plasma-desktop konsole dolphin kwin-wayland kwin-x11 khelpcenter
+Pin: release *
+Pin-Priority: -1

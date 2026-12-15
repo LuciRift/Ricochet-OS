@@ -25,7 +25,7 @@ installing.
 ## 1. Boot
 
 - [ ] The Ricochet boot menu appears (logo, "Ricochet OS" entries).
-- [ ] **Ricochet OS** starts to the COSMIC desktop with the Hub open.
+- [ ] **Ricochet OS** starts to the COSMIC desktop with the installer open.
 - [ ] If the screen stays black or freezes: reboot, pick
       **Ricochet OS (safe graphics)**, and note that the normal entry failed.
 
@@ -35,8 +35,6 @@ First boot with **Secure Boot off** (firmware setup, usually Del or F2).
 The live USB can't load the NVIDIA modules with Secure Boot on; that's
 expected, and is fixed by the key the installer sets up.
 
-- [ ] Hub, **Graphics & Driver**: shows your GPU, the NVIDIA driver in use,
-      and the open kernel modules.
 - [ ] In a terminal:
   ```sh
   nvidia-smi                       # RTX 5070 Ti, driver 595 or newer
@@ -53,14 +51,11 @@ expected, and is fixed by the key the installer sets up.
 
 - [ ] Turn Secure Boot **on** and boot the USB again: it should still reach
       the desktop (on the fallback driver, which is expected here).
-- After installing with Secure Boot on, the first reboot shows a blue
-  **MOK management** screen: **Enroll MOK**, **Continue**, **Yes**, the
-  one-time password the installer showed on its last page, **Reboot** (the
-  screen waits; there is no countdown).
-  Then `nvidia-smi` must work on the installed system, and Ricochet Hub >
-  Graphics & Driver should say "On, driver key enrolled". If you skipped the
-  screen, click **Enroll key** on that row, choose a one-time password,
-  restart, and enroll.
+- After installing with Secure Boot on, a terminal window opens at the first
+  sign-in: type your password, make up a one-time code and type it twice,
+  then restart. The blue **MOK management** screen waits for you: **Enroll
+  MOK**, **Continue**, **Yes**, the code, **Reboot**.
+  Then `nvidia-smi` must work and the window must not open again.
 
 ## 4. Network
 
@@ -81,8 +76,8 @@ expected, and is fixed by the key the installer sets up.
 
 - [ ] Every monitor lights up at its native resolution.
 - [ ] The main monitor runs at **169 Hz** after first login
-      (`cosmic-randr list` marks the current mode). If not: Ricochet Hub >
-      Graphics & Driver > Fastest refresh rate > Apply.
+      (`cosmic-randr list` marks the current mode). If not: COSMIC Settings,
+      Displays, Refresh rate.
 - [ ] With two monitors: COSMIC Settings, Displays can change the arrangement
       and both show the panel.
 - [ ] Variable refresh rate, if you rely on it (COSMIC Settings, Displays).
@@ -97,11 +92,10 @@ expected, and is fixed by the key the installer sets up.
 
 ## 8. Before you install
 
-- [ ] Back up anything you need from the target disk. The Ricochet installer
-      **erases the whole disk** you choose: pick the **1 TB SATA SSD**
-      (Samsung 870 QVO), never the NVMe marked *has Windows*. Windows stays
-      bootable from the GRUB menu. For dual boot or your own
-      partitions, use **Something else** on its Disk page.
+- [ ] Back up anything you need from the target disk. With **Erase disk**
+      the installer wipes the whole disk you pick: choose the **1 TB SATA
+      SSD** (Samsung 870 QVO), never the NVMe with Windows on it. Windows
+      stays bootable from the GRUB menu.
 - [ ] Decide on Secure Boot (on: enroll the key on first reboot; off: nothing
       to do).
 - [ ] Note your firmware's boot menu key, in case you need to pick the disk.

@@ -33,9 +33,9 @@ rsync -rlpt --delete --chown=root:root --chmod=D755,F644 \
 chmod +x "$WORK"/auto/* "$WORK"/config/hooks/normal/*.hook.* \
   "$WORK"/config/includes.chroot/usr/lib/ricochet/* \
   "$WORK"/config/includes.chroot/usr/lib/live/config/* \
-  "$WORK"/config/includes.chroot/usr/lib/ricochet/installer/ricochet-install-backend \
   "$WORK"/config/includes.chroot/usr/bin/* \
-  "$WORK"/config/includes.chroot/usr/lib/systemd/user-environment-generators/*
+  "$WORK"/config/includes.chroot/usr/lib/systemd/user-environment-generators/* \
+  "$WORK"/config/includes.chroot/etc/initramfs-tools/hooks/*
 
 echo ">> Version $VERSION"
 grep -rl '@VERSION@' "$WORK/config" | xargs -r sed -i "s/@VERSION@/$VERSION/g"
@@ -50,18 +50,12 @@ rsvg-convert -w 800 -h 440 "$REPO/branding/slide1.svg"  -o "$CAL/welcome.png"
 for n in 1 2 3; do
   rsvg-convert -w 1600 -h 880 "$REPO/branding/slide$n.svg" -o "$CAL/slide$n.png"
 done
-# Same slides for the Ricochet installer (Calamares is removed from installs).
-mkdir -p "$INC/usr/share/ricochet/installer"
-cp "$CAL"/slide[123].png "$INC/usr/share/ricochet/installer/"
 # Wallpapers: branding/wallpapers/*.svg -> /usr/share/backgrounds/ricochet/<name>.png.
 # "ricochet" is the default and also becomes wallpaper.png (lock screen, GDM).
 BG="$INC/usr/share/backgrounds/ricochet"
-HUB="$INC/usr/share/ricochet/hub"
-mkdir -p "$HUB"
 for svg in "$REPO"/branding/wallpapers/*.svg; do
   n="$(basename "$svg" .svg)"
   rsvg-convert -w 3840 -h 2160 "$svg" -o "$BG/$n.png"
-  rsvg-convert -w 640 -h 360 "$svg" -o "$HUB/wp-$n.png"
 done
 cp "$BG/ricochet.png" "$BG/wallpaper.png"
 cp "$CAL/logo.png" "$INC/usr/share/icons/hicolor/256x256/apps/ricochet.png"
@@ -230,6 +224,13 @@ if grep -qE '^E: .*(failed|exit non-zero)' "$WORK/build.log"; then
   grep -E '^E: |^ERROR' "$WORK/build.log" >&2
   echo "build failed; see $WORK/build.log" >&2; exit 1
 fi
+# A big initrd makes laptops start slowly from USB: GRUB reads it through
+# the firmware before Linux runs (it was 300 MB once, from GPU firmware).
+for ird in "$WORK"/binary/live/initrd.img-*; do
+  mb=$(( $(stat -c %s "$ird") / 1048576 ))
+  echo ">> initrd $(basename "$ird"): $mb MB"
+  [ "$mb" -le 150 ] || { echo "ERROR: initrd is $mb MB (limit 150); see etc/initramfs-tools" >&2; exit 1; }
+done
 iso="$(ls -t "$WORK"/*.iso 2>/dev/null | head -n1)"
 [ -n "$iso" ] || { echo "build finished without an ISO; see $WORK/build.log" >&2; exit 1; }
 mkdir -p "$REPO/out"

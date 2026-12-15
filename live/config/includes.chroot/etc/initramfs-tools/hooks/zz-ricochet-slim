@@ -1,0 +1,25 @@
+#!/bin/sh
+# Ricochet OS: keep the initramfs small, so PCs start quickly (from a USB
+# stick, GRUB reads the whole file through the firmware, which is slow).
+# nouveau is only a fallback for NVIDIA cards older than RTX 20, loaded
+# after boot by ricochet-gpu-fallback from the root file system. live-boot's
+# kms hook and plymouth both ask for it, and it would drag ~150 MB of GSP
+# firmware in here. NVIDIA's own driver isn't in the initramfs either (see
+# ../modules).
+#
+# Hooks only queue modules (in $__MODULES_TO_ADD); mkinitramfs copies them
+# and their firmware after the last hook. So take nouveau out of the queue,
+# and remove whatever was already copied.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+
+# Only ever touch the initramfs being built, never the running system.
+[ -n "${DESTDIR}" ] && [ -d "${DESTDIR}" ] && [ "${DESTDIR}" != / ] || exit 0
+
+if [ -n "${__MODULES_TO_ADD}" ] && [ -f "${__MODULES_TO_ADD}" ]; then
+  sed -i '/nouveau/d' "${__MODULES_TO_ADD}"
+fi
+find "${DESTDIR}" -name 'nouveau.ko*' -delete
+rm -rf "${DESTDIR}/usr/lib/firmware/nvidia" "${DESTDIR}/lib/firmware/nvidia"
+exit 0

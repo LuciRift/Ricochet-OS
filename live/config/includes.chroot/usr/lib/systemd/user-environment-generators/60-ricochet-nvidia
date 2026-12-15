@@ -10,7 +10,7 @@ echo "PROTON_ENABLE_NGX_UPDATER=1"
 # Laptops (and desktops using the CPU's graphics) also have an Intel or AMD
 # GPU, and that one drives the desktop. Forcing NVIDIA's GBM/GLX/VA-API
 # there breaks every app that draws with OpenGL or EGL on the other GPU
-# (GTK apps such as the Ricochet installer and Hub won't even open). Games
+# (GTK apps won't even open). Games
 # still go to the NVIDIA GPU: COSMIC's "Launch using discrete graphics" /
 # switcheroo, and Steam/Proton pick it on their own.
 for dev in /sys/bus/pci/devices/*; do

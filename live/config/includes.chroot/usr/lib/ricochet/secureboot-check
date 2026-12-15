@@ -1,0 +1,19 @@
+#!/bin/sh
+# Ricochet OS (installed systems, at sign-in): if Secure Boot is blocking the
+# NVIDIA driver because this PC's signing key isn't enrolled yet, open a
+# terminal that walks through enrolling it. Does nothing on every other PC:
+# no NVIDIA GPU, Secure Boot off, driver already running, or key queued.
+[ -d /run/live/medium ] && exit 0                 # live USB session
+[ -d /sys/firmware/efi ] || exit 0
+[ -e /proc/driver/nvidia/version ] && exit 0      # driver is running
+[ -f /var/lib/dkms/mok.pub ] || exit 0
+nvidia=false
+for dev in /sys/bus/pci/devices/*; do
+  [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] || continue
+  case "$(cat "$dev/class" 2>/dev/null)" in 0x03*) nvidia=true ;; esac
+done
+$nvidia || exit 0
+mokutil --sb-state 2>/dev/null | grep -q 'SecureBoot enabled' || exit 0
+mokutil --test-key /var/lib/dkms/mok.pub 2>/dev/null | grep -q 'already enrolled' && exit 0
+mokutil --list-new 2>/dev/null | grep -q . && exit 0   # waiting for a restart
+exec cosmic-term -e /usr/lib/ricochet/secureboot-guide

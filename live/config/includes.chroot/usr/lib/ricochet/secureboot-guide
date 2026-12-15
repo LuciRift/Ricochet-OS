@@ -1,0 +1,24 @@
+#!/bin/sh
+# Opened by secureboot-check: enroll this PC's NVIDIA signing key.
+clear
+cat <<'EOT'
+
+  Ricochet OS: one step left for your NVIDIA graphics driver
+  -----------------------------------------------------------
+  Secure Boot is on, so it only loads drivers it trusts. This PC's
+  driver key needs approving once (about a minute):
+
+   1. Type your password (the one you sign in with) and press Enter.
+   2. Make up a short one-time code (letters and digits, like ricochet1)
+      and type it. Nothing shows while you type; that's normal.
+   3. Restart. On the blue screen choose Enroll MOK > Continue > Yes,
+      type the same code, then Reboot.
+
+EOT
+if sudo /usr/lib/ricochet/mok-enroll; then
+  printf '\n  Done. Restart whenever you are ready (step 3).\n'
+else
+  printf '\n  That did not work. Close this window to try again at your next sign-in.\n'
+fi
+printf '  Press Enter to close this window. '
+read -r _
