@@ -12,6 +12,7 @@ DEBS=/build/debs
 
 apt-get update
 apt-get install -y --no-install-recommends \
+  git-lfs \
   build-essential devscripts equivs debhelper git ca-certificates curl \
   pkg-config clang lld perl
 
@@ -89,6 +90,13 @@ build_one() { # dir
   d="$1"; name="$(basename "$d")"
   [ -f "$d/debian/control" ] || { echo ">> skip $name (no Debian packaging)"; return 0; }
   rev="$(git -C "$d" rev-parse --short HEAD 2>/dev/null || echo none)"
+  # Repos that keep images in Git LFS (cosmic-wallpapers) check out as
+  # 130-byte pointer files; fetch the real files before packaging.
+  if grep -qs 'filter=lfs' "$d/.gitattributes"; then
+    git -C "$d" lfs install --local >/dev/null
+    git -C "$d" lfs pull || { echo "ERROR: $name: git lfs pull failed" >&2; failed="$failed $name"; return 0; }
+    rev="$rev-lfs"
+  fi
   if [ -f "$DEBS/.built-$name-$rev" ]; then echo ">> $name already built ($rev)"; return 0; fi
   echo ">> Building $name ($rev)"
   if ! build_deps "$d"; then failed="$failed $name"; return 0; fi

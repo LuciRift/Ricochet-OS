@@ -25,6 +25,22 @@ ln -sf "$unit" /etc/systemd/system/display-manager.service
 systemctl disable greetd.service 2>/dev/null || true
 systemctl enable cosmic-greeter-daemon.service 2>/dev/null || true
 
+# Autologin sessions are Wayland sessions too (see the conf file). pam_env
+# has to run before pam_systemd (in common-session), so it goes right after
+# the existing pam_env lines.
+# Images stored in Git LFS must be real files, not LFS pointer stubs.
+if grep -rlsm1 '^version https://git-lfs' /usr/share/backgrounds/cosmic | grep -q .; then
+  echo "ERROR: COSMIC wallpapers are Git LFS pointers (git lfs pull missing)" >&2
+  exit 1
+fi
+
+P=/etc/pam.d/cosmic-greeter
+[ -f "$P" ] || { echo "ERROR: $P missing" >&2; exit 1; }
+if ! grep -q ricochet-wayland-session "$P"; then
+  sed -i '/^@include common-session/i session required        pam_env.so readenv=0 conffile=/etc/security/ricochet-wayland-session.conf' "$P"
+fi
+grep -q ricochet-wayland-session "$P" || { echo "ERROR: could not add the Wayland session type to $P" >&2; exit 1; }
+
 flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 systemctl enable zramswap.service || true
@@ -33,6 +49,8 @@ systemctl enable power-profiles-daemon.service || true
 systemctl enable bluetooth.service || true
 systemctl enable NetworkManager.service || true
 systemctl enable fstrim.timer || true
+systemctl enable ricochet-gpu-fallback.service ricochet-flatpak-update.timer
+systemctl enable systemd-oomd.service fwupd-refresh.timer cups.socket thermald.service unattended-upgrades.service 2>/dev/null || true
 systemctl set-default graphical.target
 chmod 755 /usr/bin/ricochet-display-tune
 echo "desktop OK: COSMIC $(dpkg-query -W -f='${Version}' cosmic-session)"

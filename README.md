@@ -2,7 +2,7 @@
 
 A gaming-first Linux distribution based on **Debian 13 "trixie"** with the **COSMIC** desktop (from System76's Pop!_OS), **Wayland only**, built around **NVIDIA GPUs**, with RTX 50 series (Blackwell) and newer supported out of the box.
 
-It is tuned for one reference machine: **Ryzen 7 9700X, RTX 5070 Ti, Gigabyte B650 UD AX-Y1, 32 GB DDR5-6000**, Realtek RTL8125 2.5GbE, Realtek RTL8851BE Wi-Fi 6 + Bluetooth, ALC897 audio, a 1080p 169 Hz main monitor, Windows on the 2 TB NVMe and Ricochet on the 1 TB SATA SSD. Other machines work too; the tuning just matters less there.
+It runs on any 64-bit PC (UEFI or BIOS, any GPU or none). It is tuned for one reference machine: **Ryzen 7 9700X, RTX 5070 Ti, Gigabyte B650 UD AX-Y1, 32 GB DDR5-6000**, Realtek RTL8125 2.5GbE, Realtek RTL8851BE Wi-Fi 6 + Bluetooth, ALC897 audio, a 1080p 169 Hz main monitor, Windows on the 2 TB NVMe and Ricochet on the 1 TB SATA SSD. Other machines work too; the tuning just matters less there.
 
 ## What's inside
 
@@ -16,7 +16,8 @@ It is tuned for one reference machine: **Ryzen 7 9700X, RTX 5070 Ti, Gigabyte B6
 | **Tuning** | First login sets every monitor to its native resolution at its **highest refresh rate** with VRR (`ricochet-display-tune`). `vm.max_map_count=2147483642` (SteamOS value), split-lock mitigation off, zram swap (25%, zstd), `none` I/O scheduler on SSDs, weekly TRIM, BBR, Wi-Fi power saving off, 5 ms PipeWire latency, a 12 GB shader cache. |
 | **Default apps** | **Brave Origin** (Brave without AI, crypto, Rewards or VPN; free on Linux) as the browser, **Proton Mail** (official `.deb`) for mail links, **Proton VPN** (official apt repo), **Proton Pass** (Flathub). No Firefox, no other mail client. |
 | **Installer** | The Ricochet installer (GTK4 / libadwaita): erase a disk, ext4 or btrfs (zstd), optional LUKS2 encryption, UEFI with Secure Boot or legacy BIOS. Disks with Windows on them are flagged and never pre-selected. Its "Something else" option opens Calamares for dual boot on one disk and manual partitions. With Secure Boot on, each install gets its **own** module-signing key and a random one-time enrollment password (see below). |
-| **Fallback** | The boot menu's *failsafe* entry blacklists NVIDIA and uses `nomodeset`, for VMs, AMD and Intel machines, and older GPUs. NVIDIA-only environment variables are only set when the NVIDIA driver is loaded. |
+| **Any PC** | Nothing to set up by hand, with or without an NVIDIA GPU. AMD, Intel and virtual graphics use Mesa (OpenGL + Vulkan, 32-bit too); NVIDIA cards older than RTX 20 (not supported by NVIDIA's open modules) get the open-source nouveau driver automatically (`ricochet-gpu-fallback`, every boot, so swapping cards works). NVIDIA services and environment variables only switch on with an NVIDIA GPU, and the installer only asks for the Secure Boot key when one is present. Also built in: printing (driverless USB/network printers), firmware updates (fwupd, in COSMIC Store), phones and network shares in Files, AppImages, auto-rotate, Intel thermal management, a low-memory guard (systemd-oomd), automatic Debian security updates and daily Flatpak updates (never while a game runs). |
+| **Fallback** | The boot menu's *safe graphics* entry blacklists NVIDIA and uses `nomodeset`, for when a GPU driver misbehaves. |
 
 ## Default apps on first run
 

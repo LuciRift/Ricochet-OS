@@ -65,6 +65,46 @@ def run(argv, timeout=15):
         return 127, ""
 
 
+def has_nvidia_gpu():
+    """An NVIDIA display controller is present (PCI vendor 10de, class 03xx)."""
+    for dev in glob.glob("/sys/bus/pci/devices/*"):
+        try:
+            with open(f"{dev}/vendor") as f:
+                vendor = f.read().strip()
+            with open(f"{dev}/class") as f:
+                cls = f.read().strip()
+        except OSError:
+            continue
+        if vendor == "0x10de" and cls.startswith("0x03"):
+            return True
+    return False
+
+
+def mesa_info():
+    """Graphics page rows for PCs without an NVIDIA GPU (AMD, Intel, virtual)."""
+    info = {}
+    _, lspci = run(["sh", "-c", "lspci | grep -Ei 'vga|3d|display' | head -n1"])
+    info["gpu"] = (lspci.split(": ", 1)[-1].strip() if lspci else "Built-in graphics", "good")
+    _, ver = run(["dpkg-query", "-W", "-f=${Version}", "libgl1-mesa-dri"])
+    ver = ver.split("-")[0].split(":")[-1] if ver else ""
+    info["driver"] = (f"Mesa {ver} (built in, nothing to install)".replace("Mesa  ", "Mesa "),
+                      "good")
+    info["modules"] = ("Built into the kernel", "good")
+    info["modeset"] = ("Enabled", "good")
+    _, sb = run(["mokutil", "--sb-state"])
+    if "enabled" in sb.lower():
+        info["secureboot"] = ("On (no driver key needed)", "good")
+    elif sb:
+        info["secureboot"] = ("Off", "good")
+    else:
+        info["secureboot"] = ("Unknown (legacy BIOS boot?)", "warn")
+    info["sb_enroll"] = False
+    st = os.environ.get("XDG_SESSION_TYPE", "unknown")
+    info["session"] = ("Wayland" if st == "wayland" else st.capitalize(),
+                       "good" if st == "wayland" else "warn")
+    return info
+
+
 def launch(argv):
     try:
         subprocess.Popen(argv, start_new_session=True,
@@ -312,24 +352,29 @@ class Hub(Adw.ApplicationWindow):
     def on_wallpaper(self, _btn, key, title):
         path = f"{BACKGROUNDS}/{key}.png"
         try:
-            cosmic_set("com.system76.CosmicBackground", "same-on-all", "true")
-            cosmic_set("com.system76.CosmicBackground", "all",
-                       "(\n"
-                       '    output: "all",\n'
-                       f'    source: Path("{path}"),\n'
-                       "    filter_by_theme: false,\n"
-                       "    rotation_frequency: 300,\n"
-                       "    filter_method: Lanczos,\n"
-                       "    scaling_mode: Zoom,\n"
-                       "    sampling_method: Alphanumeric,\n"
-                       ")")
+            ron = ("(\n"
+                   '    output: "all",\n'
+                   f'    source: Path("{path}"),\n'
+                   "    filter_by_theme: false,\n"
+                   "    rotation_frequency: 300,\n"
+                   "    filter_method: Lanczos,\n"
+                   "    scaling_mode: Zoom,\n"
+                   "    sampling_method: Alphanumeric,\n"
+                   ")")
+            # COSMIC 1.12 keeps one background per theme mode (.Dark/.Light)
+            # and reads the plain key only as a fallback; set all three.
+            for comp in ("com.system76.CosmicBackground",
+                         "com.system76.CosmicBackground.Dark",
+                         "com.system76.CosmicBackground.Light"):
+                cosmic_set(comp, "same-on-all", "true")
+                cosmic_set(comp, "all", ron)
             self.toast(f"Wallpaper set to {title}")
         except OSError:
             self.toast("Could not set the wallpaper")
 
     # ----------------------------------------------------------- graphics
     def build_graphics(self):
-        self.gfx_group = Adw.PreferencesGroup(title="NVIDIA driver")
+        self.gfx_group = Adw.PreferencesGroup(title="Graphics driver")
         self.gfx_rows = {}
         self.gfx_dots = {}
         for key, title in (
@@ -369,8 +414,8 @@ class Hub(Adw.ApplicationWindow):
         tools.add(tune)
         return page_scroller(
             heading("Graphics & Driver",
-                    "Ricochet ships NVIDIA's latest driver with the open kernel modules "
-                    "(required for RTX 50 series)."),
+                    "NVIDIA cards get NVIDIA's latest driver (open kernel modules); AMD, "
+                    "Intel and other graphics use the built-in Mesa driver. Nothing to install."),
             self.gfx_group, tools)
 
     def on_tune_displays(self, button):
@@ -386,6 +431,8 @@ class Hub(Adw.ApplicationWindow):
     def refresh_graphics(self):
         def work():
             info = {}
+            if not has_nvidia_gpu():
+                return mesa_info()
             code, out = run(["nvidia-smi", "--query-gpu=name,driver_version",
                              "--format=csv,noheader"])
             if code == 0 and out:

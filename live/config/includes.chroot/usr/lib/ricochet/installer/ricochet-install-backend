@@ -33,7 +33,8 @@ LUKS_NAME = "ricochet_root"
 LOG_PATH = "/var/log/ricochet-install.log"
 MIN_DISK = 32 * 1024**3
 LIVE_PACKAGES = ["calamares", "qt6-svg-plugins", "live-boot", "live-boot-initramfs-tools",
-                 "live-config", "live-config-systemd", "live-tools"]
+                 "live-config", "live-config-systemd", "live-tools", "live-boot-doc",
+                 "live-config-doc"]
 USER_GROUPS = ["users", "sudo", "audio", "video", "input", "render", "plugdev",
                "netdev", "bluetooth", "lpadmin", "gamemode"]
 KERNEL_PARAMS = ("quiet splash loglevel=3 rd.udev.log_level=3 systemd.show_status=auto "
@@ -336,7 +337,8 @@ def write_fstab(cfg, parts, root_dev):
         lines.append(f"UUID={rid}  /      btrfs  subvol=@,{BTRFS_OPTS}  0  0")
         lines.append(f"UUID={rid}  /home  btrfs  subvol=@home,{BTRFS_OPTS}  0  0")
     else:
-        lines.append(f"UUID={rid}  /  ext4  errors=remount-ro  0  1")
+        # noatime: no disk write just for reading a file (faster, less SSD wear).
+        lines.append(f"UUID={rid}  /  ext4  noatime,errors=remount-ro  0  1")
     if parts["boot"]:
         lines.append(f"UUID={uuid(parts['boot'])}  /boot  ext4  defaults  0  2")
     lines.append(f"UUID={uuid(parts['esp'])}  /boot/efi  vfat  umask=0077  0  1")
@@ -537,7 +539,7 @@ def main():
         configure_host(cfg)
         step(0.74, "Creating your account…")
         configure_user(cfg)
-        step(0.76, "Preparing the NVIDIA driver…")
+        step(0.76, "Preparing the graphics driver…")
         # One-time password for the Secure Boot key screen on the next boot.
         # Random (no keyboard-layout surprises at the firmware screen) and
         # shown on the last installer page; never written to disk or the log.

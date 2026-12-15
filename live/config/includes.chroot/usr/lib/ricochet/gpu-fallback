@@ -1,0 +1,17 @@
+#!/bin/sh
+# ricochet-gpu-fallback: older NVIDIA cards (GTX 10-series and earlier,
+# before Turing) aren't supported by NVIDIA's open kernel modules, which are
+# what Ricochet ships. For those, load the in-kernel nouveau driver instead,
+# so the desktop is hardware accelerated rather than drawn in software.
+# Runs on every boot, so swapping graphics cards just works.
+# (modprobe.d blacklists nouveau so it never races nvidia for supported
+# cards; an explicit modprobe ignores that blacklist.)
+set -u
+for dev in /sys/bus/pci/devices/*; do
+  [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] || continue
+  case "$(cat "$dev/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+  [ -e "$dev/driver" ] && continue          # nvidia (or something) drives it
+  echo "ricochet-gpu-fallback: $(basename "$dev") has no driver; loading nouveau"
+  exec modprobe nouveau modeset=1
+done
+exit 0

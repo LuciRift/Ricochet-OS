@@ -1,0 +1,28 @@
+# Things that should "just work" on any PC without opening a terminal.
+#   printing: driverless (IPP Everywhere / AirPrint) USB and network printers,
+#   plus Gutenprint for older ones; printers are added from the Settings tool
+cups
+cups-filters
+ipp-usb
+cups-pk-helper
+printer-driver-gutenprint
+#   firmware updates for the BIOS, SSDs, docks and more (COSMIC Store)
+fwupd
+#   keeps the desktop responsive when memory runs out
+systemd-oomd
+#   Intel CPU thermal management (exits on its own on AMD)
+thermald
+#   phones, cameras and network shares in COSMIC Files
+gvfs-backends
+gvfs-fuse
+#   AppImages run with a double-click
+libfuse2t64
+#   auto-rotate on tablets and 2-in-1s
+iio-sensor-proxy
+#   video and audio codecs (COSMIC Player, browsers' system codecs)
+gstreamer1.0-plugins-ugly
+ffmpeg
+#   metric-compatible fonts for documents and some games
+fonts-liberation2
+#   background security updates
+unattended-upgrades

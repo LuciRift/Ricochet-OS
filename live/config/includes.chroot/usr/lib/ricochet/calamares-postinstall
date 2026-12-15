@@ -56,6 +56,15 @@ fi
 # With Secure Boot off: just create the key, so turning Secure Boot on later
 # only needs that same Enroll key button (or `sudo /usr/lib/ricochet/mok-enroll`).
 
+# PCs without an NVIDIA GPU (AMD, Intel or virtual graphics, which run on
+# Mesa) get the key too, so an NVIDIA card added later only needs the Hub's
+# Enroll key button, but no enrollment screen on the first boot.
+has_nvidia=false
+for dev in /sys/bus/pci/devices/*; do
+  [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] || continue
+  case "$(cat "$dev/class" 2>/dev/null)" in 0x03*) has_nvidia=true ;; esac
+done
+
 sb_enabled=false
 if command -v mokutil >/dev/null 2>&1 && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then
   sb_enabled=true
@@ -69,7 +78,9 @@ if [ ! -f "$ROOT/var/lib/dkms/mok.key" ]; then
   chmod 600 "$ROOT/var/lib/dkms/mok.key"
 fi
 
-if $sb_enabled; then
+if $sb_enabled && ! $has_nvidia; then
+  echo "calamares-postinstall: no NVIDIA GPU; skipping Secure Boot key enrollment"
+elif $sb_enabled; then
   echo "calamares-postinstall: Secure Boot is on; re-signing NVIDIA modules"
   for kdir in "$ROOT"/lib/modules/*; do
     kver="$(basename "$kdir")"

@@ -1,0 +1,6 @@
+// Ricochet OS: install Debian security updates automatically, in the
+// background (unattended-upgrades; Debian-Security only, see
+// 50unattended-upgrades). Everything else updates from COSMIC Store.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
