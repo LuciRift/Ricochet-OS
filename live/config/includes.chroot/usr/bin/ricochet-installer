@@ -1,4 +1,4 @@
 #!/bin/sh
 # Ricochet OS installer (live session). The classic Calamares installer stays
 # available from the installer's "Something else" option.
-exec /usr/bin/python3 /usr/lib/ricochet/installer/ricochet_installer.py "$@"
+exec /usr/lib/ricochet/run-gtk installer /usr/bin/python3 /usr/lib/ricochet/installer/ricochet_installer.py "$@"

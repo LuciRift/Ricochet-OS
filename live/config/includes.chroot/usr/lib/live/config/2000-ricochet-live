@@ -34,5 +34,23 @@ printf 'None' > "$I/screen_off_time"
 printf 'None' > "$I/suspend_on_ac_time"
 printf 'None' > "$I/suspend_on_battery_time"
 
+# The installer opens by itself and sits first in the dock. (The Hub's
+# first-run welcome waits for the installed system; it's in Applications.)
+cat > /etc/xdg/autostart/ricochet-installer-live.desktop <<'EOF2'
+[Desktop Entry]
+Type=Application
+Name=Install Ricochet OS
+Exec=ricochet-installer
+Icon=ricochet
+NoDisplay=true
+OnlyShowIn=COSMIC;
+X-GNOME-Autostart-Delay=2
+EOF2
+rm -f /etc/xdg/autostart/ricochet-hub-firstrun.desktop
+F=/usr/share/cosmic/com.system76.CosmicAppList/v1/favorites
+if [ -f "$F" ] && ! grep -q ricochet-install "$F"; then
+  sed -i '0,/^\[/s//[\n    "ricochet-install",/' "$F"
+fi
+
 mkdir -p /var/lib/live/config
 touch /var/lib/live/config/ricochet-live

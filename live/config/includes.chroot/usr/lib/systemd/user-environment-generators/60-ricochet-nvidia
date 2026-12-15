@@ -1,13 +1,26 @@
 #!/bin/sh
 # Ricochet OS: NVIDIA session environment (systemd user environment generator).
 [ -e /proc/driver/nvidia/version ] || exit 0
-# GBM/EGL on the NVIDIA driver for Wayland clients and compositors.
+
+# DLSS upgrades and NVAPI (Reflex, DLSS) inside Proton: harmless anywhere.
+echo "PROTON_ENABLE_NVAPI=1"
+echo "DXVK_ENABLE_NVAPI=1"
+echo "PROTON_ENABLE_NGX_UPDATER=1"
+
+# Laptops (and desktops using the CPU's graphics) also have an Intel or AMD
+# GPU, and that one drives the desktop. Forcing NVIDIA's GBM/GLX/VA-API
+# there breaks every app that draws with OpenGL or EGL on the other GPU
+# (GTK apps such as the Ricochet installer and Hub won't even open). Games
+# still go to the NVIDIA GPU: COSMIC's "Launch using discrete graphics" /
+# switcheroo, and Steam/Proton pick it on their own.
+for dev in /sys/bus/pci/devices/*; do
+  case "$(cat "$dev/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+  [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] || exit 0
+done
+
+# NVIDIA is the only GPU: GBM/EGL and video decode on the NVIDIA driver.
 echo "GBM_BACKEND=nvidia-drm"
 echo "__GLX_VENDOR_LIBRARY_NAME=nvidia"
 echo "LIBVA_DRIVER_NAME=nvidia"
 echo "NVD_BACKEND=direct"
 echo "VDPAU_DRIVER=nvidia"
-# DLSS upgrades and NVAPI (Reflex, DLSS) inside Proton.
-echo "PROTON_ENABLE_NVAPI=1"
-echo "DXVK_ENABLE_NVAPI=1"
-echo "PROTON_ENABLE_NGX_UPDATER=1"

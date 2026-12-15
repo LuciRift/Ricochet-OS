@@ -11,6 +11,10 @@ for dev in /sys/bus/pci/devices/*; do
   [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] || continue
   case "$(cat "$dev/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
   [ -e "$dev/driver" ] && continue          # nvidia (or something) drives it
+  # Only cards older than Turing (device IDs below 0x1e00). A newer card
+  # without a driver means the NVIDIA driver was blocked (Secure Boot key not
+  # enrolled yet); nouveau would only get in the way there.
+  [ $(( $(cat "$dev/device" 2>/dev/null || echo 0xffff) )) -lt $(( 0x1e00 )) ] || continue
   echo "ricochet-gpu-fallback: $(basename "$dev") has no driver; loading nouveau"
   exec modprobe nouveau modeset=1
 done
