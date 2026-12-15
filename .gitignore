@@ -1,9 +1,0 @@
-# local run artefacts
-*.log
-/out/
-/tmp/
-
-# editor noise
-.vscode/
-.idea/
-*.swp
