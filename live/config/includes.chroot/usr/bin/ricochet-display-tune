@@ -1,0 +1,83 @@
+#!/usr/bin/python3
+"""ricochet-display-tune: run every display at its native resolution and its
+highest refresh rate, with variable refresh rate (VRR) where supported.
+
+COSMIC starts monitors in their "preferred" mode, which is often 60 Hz even on
+high-refresh gaming monitors (169 Hz on the Ricochet reference machine). This
+keeps the preferred resolution and picks the fastest refresh for it. COSMIC
+then remembers the choice per monitor.
+
+  ricochet-display-tune             tune every enabled display now
+  ricochet-display-tune --first-run only once per user (autostart)
+  ricochet-display-tune --dry-run   print what would change
+"""
+import os
+import re
+import subprocess
+import sys
+
+STATE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                     "ricochet", "display-tuned")
+
+
+def outputs():
+    """Parse `cosmic-randr list --kdl` into
+    [{name, enabled, vrr_supported, modes: [(w, h, mHz, current, preferred)]}]."""
+    text = subprocess.run(["cosmic-randr", "list", "--kdl"], capture_output=True,
+                          text=True, timeout=10, check=True).stdout
+    result, cur = [], None
+    for line in text.splitlines():
+        line = line.strip()
+        m = re.match(r'output "([^"]+)" enabled=#(true|false)', line)
+        if m:
+            cur = {"name": m.group(1), "enabled": m.group(2) == "true",
+                   "vrr_supported": False, "modes": []}
+            result.append(cur)
+            continue
+        if cur is None:
+            continue
+        if line.startswith("adaptive_sync_support"):
+            cur["vrr_supported"] = "#true" in line or "requires_modeset" in line
+        m = re.match(r"mode (\d+) (\d+) (\d+)(.*)", line)
+        if m:
+            w, h, mhz, rest = int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4)
+            cur["modes"].append((w, h, mhz, "current=#true" in rest, "preferred=#true" in rest))
+    return result
+
+
+def main():
+    dry = "--dry-run" in sys.argv
+    if "--first-run" in sys.argv and os.path.exists(STATE):
+        return 0
+    try:
+        heads = outputs()
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"ricochet-display-tune: cosmic-randr unavailable: {e}", file=sys.stderr)
+        return 0
+    for head in heads:
+        if not head["enabled"] or not head["modes"]:
+            continue
+        preferred = [m for m in head["modes"] if m[4]] or [max(head["modes"], key=lambda m: m[0] * m[1])]
+        w, h = preferred[0][0], preferred[0][1]
+        best = max((m for m in head["modes"] if (m[0], m[1]) == (w, h)), key=lambda m: m[2])
+        current = next((m for m in head["modes"] if m[3]), None)
+        argv = ["cosmic-randr", "mode", head["name"], str(w), str(h),
+                "--refresh", f"{best[2] / 1000:.3f}"]
+        if head["vrr_supported"]:
+            # "automatic": VRR for fullscreen games, fixed rate on the desktop.
+            argv += ["--adaptive-sync", "automatic"]
+        if current and current[:3] == best[:3] and not head["vrr_supported"]:
+            print(f"{head['name']}: already {w}x{h} @ {best[2] / 1000:.2f} Hz")
+            continue
+        print(f"{head['name']}: {w}x{h} @ {best[2] / 1000:.2f} Hz"
+              + (", VRR automatic" if head["vrr_supported"] else ""))
+        if not dry:
+            subprocess.run(argv, timeout=15, check=False)
+    if not dry:
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        open(STATE, "w").close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

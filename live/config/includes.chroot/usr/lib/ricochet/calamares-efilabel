@@ -1,0 +1,42 @@
+#!/bin/sh
+# Called by Calamares (shellprocess@efilabel) after the bootloader is installed.
+#
+# GRUB goes to EFI/debian because Debian's Secure Boot-signed GRUB only looks
+# for its config there (same reason Mint/Pop!_OS/Zorin use EFI/ubuntu). This
+# gives the firmware boot menu a "Ricochet OS" entry for it instead of "debian".
+set -e
+
+ROOT="$1"
+LABEL="Ricochet OS"
+LOADER='\EFI\debian\shimx64.efi'
+
+[ -d /sys/firmware/efi/efivars ] || exit 0          # BIOS install: nothing to do
+E="$ROOT/boot/efi/EFI"
+[ -f "$E/debian/shimx64.efi" ] || LOADER='\EFI\debian\grubx64.efi'
+
+# Removable-media fallback (EFI/BOOT/BOOTX64.EFI) for firmware that loses or
+# ignores NVRAM entries. Use shim, not bare GRUB, so it also works with Secure
+# Boot on; Debian's signed GRUB still reads its config from EFI/debian.
+if [ -f "$E/debian/shimx64.efi" ]; then
+  mkdir -p "$E/BOOT"
+  cp "$E/debian/shimx64.efi" "$E/BOOT/BOOTX64.EFI"
+  cp "$E/debian/grubx64.efi" "$E/BOOT/grubx64.efi"
+  [ -f "$E/debian/mmx64.efi" ] && cp "$E/debian/mmx64.efi" "$E/BOOT/mmx64.efi"
+  # Calamares' own fallback copy may be lower-case; FAT is case-insensitive,
+  # so the copy above already replaced it.
+fi
+
+command -v efibootmgr >/dev/null || exit 0
+
+esp="$(findmnt -no SOURCE "$ROOT/boot/efi" 2>/dev/null || true)"
+[ -n "$esp" ] || { echo "calamares-efilabel: ESP not mounted, skipping" >&2; exit 0; }
+disk="/dev/$(lsblk -no PKNAME "$esp" | head -n1)"
+part="$(cat "/sys/class/block/$(basename "$esp")/partition")"
+
+# Drop old "Ricochet OS" entries (reinstalls), then the "debian" entry this
+# install just made, and add ours (efibootmgr puts it first in BootOrder).
+efibootmgr | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} \(Ricochet OS\|debian\)\b.*/\1/p' |
+  while read -r num; do efibootmgr -q -b "$num" -B || true; done
+
+efibootmgr -q -c -d "$disk" -p "$part" -L "$LABEL" -l "$LOADER"
+echo "calamares-efilabel: firmware entry '$LABEL' -> $disk part $part $LOADER"

@@ -1,0 +1,38 @@
+#!/bin/sh
+# live-config component (runs at live boot only, never on installed systems,
+# which are copied from the pristine image): settings for the live USB session.
+#
+# - Sign the live user straight into COSMIC (greetd initial session).
+# - No screen blanking and no suspend: the live user has no password the
+#   person at the keyboard knows, and a long install must never be cut short.
+
+[ -e /var/lib/live/config/ricochet-live ] && exit 0
+echo -n " ricochet-live"
+
+. /etc/live/config.conf.d/ricochet.conf 2>/dev/null || true
+LIVE_USER="${LIVE_USERNAME:-gamer}"
+for arg in $(cat /proc/cmdline); do
+  case "$arg" in username=*) LIVE_USER="${arg#username=}" ;; esac
+done
+
+# greetd runs [initial_session] once per boot, then falls back to the greeter.
+G=/etc/greetd/cosmic-greeter.toml
+if [ -f "$G" ] && ! grep -q '^\[initial_session\]' "$G"; then
+  cat >> "$G" <<EOF
+
+# Written at live boot by /usr/lib/live/config/2000-ricochet-live.
+[initial_session]
+command = "start-cosmic"
+user = "$LIVE_USER"
+EOF
+fi
+
+# COSMIC idle defaults for the live session only (cosmic-config, RON values).
+I=/usr/share/cosmic/com.system76.CosmicIdle/v1
+mkdir -p "$I"
+printf 'None' > "$I/screen_off_time"
+printf 'None' > "$I/suspend_on_ac_time"
+printf 'None' > "$I/suspend_on_battery_time"
+
+mkdir -p /var/lib/live/config
+touch /var/lib/live/config/ricochet-live

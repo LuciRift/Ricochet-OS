@@ -1,0 +1,38 @@
+#!/bin/sh
+# COSMIC session, cosmic-greeter as the display manager, Flathub, and the
+# services Ricochet runs.
+set -e
+export DEBIAN_FRONTEND=noninteractive
+
+for p in cosmic-session cosmic-comp cosmic-greeter xdg-desktop-portal-cosmic xwayland greetd; do
+  dpkg-query -W -f='${Status}\n' "$p" 2>/dev/null | grep -q '^install ok installed$' ||
+    { echo "ERROR: $p is not installed" >&2; exit 1; }
+done
+command -v start-cosmic >/dev/null || { echo "ERROR: start-cosmic missing (cosmic-session)" >&2; exit 1; }
+[ -f /etc/greetd/cosmic-greeter.toml ] || { echo "ERROR: /etc/greetd/cosmic-greeter.toml missing" >&2; exit 1; }
+
+# cosmic-greeter is the only display manager. Its unit has no [Install]
+# section (Debian's display-manager.service alias is set by debconf), so link
+# the alias directly. /etc/X11/default-display-manager is the Debian-wide
+# name of the chosen display manager, despite the directory's name.
+mkdir -p /etc/X11
+echo /usr/bin/greetd > /etc/X11/default-display-manager
+unit="$(systemctl show -P FragmentPath cosmic-greeter.service 2>/dev/null || true)"
+[ -n "$unit" ] && [ -f "$unit" ] || unit="$(ls /usr/lib/systemd/system/cosmic-greeter.service /lib/systemd/system/cosmic-greeter.service 2>/dev/null | head -n1)"
+[ -f "$unit" ] || { echo "ERROR: cosmic-greeter.service missing" >&2; exit 1; }
+ln -sf "$unit" /etc/systemd/system/display-manager.service
+# greetd's own unit would fight cosmic-greeter for tty1.
+systemctl disable greetd.service 2>/dev/null || true
+systemctl enable cosmic-greeter-daemon.service 2>/dev/null || true
+
+flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+systemctl enable zramswap.service || true
+systemctl enable ricochet-firstboot-flatpaks.service
+systemctl enable power-profiles-daemon.service || true
+systemctl enable bluetooth.service || true
+systemctl enable NetworkManager.service || true
+systemctl enable fstrim.timer || true
+systemctl set-default graphical.target
+chmod 755 /usr/bin/ricochet-display-tune
+echo "desktop OK: COSMIC $(dpkg-query -W -f='${Version}' cosmic-session)"

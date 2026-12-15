@@ -1,0 +1,5 @@
+#!/bin/sh
+# Ricochet Hub: welcome and control centre.
+#   ricochet-hub [--page welcome|wallpaper|graphics|gaming|privacy|updates]
+#   ricochet-hub --first-run    (autostart: opens once per user)
+exec /usr/bin/python3 /usr/lib/ricochet/hub/ricochet_hub.py "$@"

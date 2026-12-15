@@ -1,0 +1,29 @@
+#!/bin/sh
+# Last checks and cleanup before the image is packed.
+set -e
+
+# --- Wayland only --------------------------------------------------------------
+# config/archives/no-x11.pref.chroot already stops apt from installing an X
+# server or an X display manager; this catches anything that slipped past.
+x11="$(dpkg-query -W -f='${Package} ${Status}\n' 2>/dev/null |
+       awk '$NF == "installed" {print $1}' |
+       grep -E '^(xserver-xorg.*|xserver-common|xinit|x11-xserver-utils|x11-session-utils|xterm|xvfb|xnest|xserver-xephyr|gdm3|lightdm.*|sddm|slim|xdm|lxdm|nodm|gnome-session.*|gnome-shell.*)$' || true)"
+if [ -n "$x11" ]; then
+  echo "ERROR: X11 packages in a Wayland-only image:" $x11 >&2
+  exit 1
+fi
+if ls /usr/share/xsessions/*.desktop >/dev/null 2>&1; then
+  echo "ERROR: X11 sessions present:" /usr/share/xsessions/*.desktop >&2
+  exit 1
+fi
+rm -rf /etc/X11/xorg.conf.d /etc/X11/xorg.conf /etc/X11/Xsession.d /usr/share/xsessions
+ls /usr/share/wayland-sessions/*.desktop >/dev/null 2>&1 ||
+  { echo "ERROR: no Wayland session installed" >&2; exit 1; }
+command -v Xwayland >/dev/null || { echo "ERROR: Xwayland missing (Steam and Proton need it)" >&2; exit 1; }
+echo "wayland-only OK: $(ls /usr/share/wayland-sessions)"
+
+# Never ship the build-time DKMS signing key: each installed machine gets its
+# own (see /usr/lib/ricochet/calamares-postinstall).
+rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub /var/lib/shim-signed/mok/MOK.*
+apt-get clean
+rm -rf /var/lib/apt/lists/*

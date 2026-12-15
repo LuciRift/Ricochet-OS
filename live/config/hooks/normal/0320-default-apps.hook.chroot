@@ -1,0 +1,75 @@
+#!/bin/sh
+# Ricochet default apps: Brave Origin (web), Proton Mail (mail), Proton VPN.
+# No Firefox, no other mail client. The Ricochet installer is the only
+# installer in the app list.
+set -e
+export DEBIAN_FRONTEND=noninteractive
+
+# --- Apps we don't ship ----------------------------------------------------
+remove=""
+for p in firefox-esr evolution geary thunderbird; do
+  dpkg -s "$p" >/dev/null 2>&1 && remove="$remove $p"
+done
+if [ -n "$remove" ]; then
+  extra="$(apt-get -s purge $remove | sed -n 's/^Purg \([^ ]*\).*/\1/p' |
+           grep -vxE 'firefox-esr|evolution.*|geary|thunderbird' || true)"
+  [ -z "$extra" ] || { echo "ERROR: removing$remove would also remove: $extra" >&2; exit 1; }
+  apt-get purge -y $remove
+fi
+
+# --- Brave Origin ----------------------------------------------------------
+dpkg -s brave-origin >/dev/null 2>&1 || { echo "ERROR: brave-origin not installed" >&2; exit 1; }
+BRAVE_DESKTOP="$(dpkg -L brave-origin | grep -E '^/usr/share/applications/[^/]+\.desktop$' | head -n1)"
+[ -n "$BRAVE_DESKTOP" ] || { echo "ERROR: brave-origin has no .desktop file" >&2; exit 1; }
+B="$(basename "$BRAVE_DESKTOP")"
+BRAVE_BIN="$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "$BRAVE_DESKTOP" | head -n1)"
+for alt in x-www-browser gnome-www-browser; do
+  update-alternatives --list "$alt" 2>/dev/null | grep -qx "$BRAVE_BIN" &&
+    update-alternatives --set "$alt" "$BRAVE_BIN" || true
+done
+# Brave (Chromium 140+) runs natively on Wayland by default; Electron apps
+# get ELECTRON_OZONE_PLATFORM_HINT from /etc/environment.d/90-ricochet.conf.
+
+# --- Proton Mail -----------------------------------------------------------
+# Installed from config/packages.chroot (build.sh fetches Proton's .deb).
+M="$(for p in $(dpkg-query -W -f='${Package}\n' | grep -i 'proton.*mail'); do
+       dpkg -L "$p" | grep -E '^/usr/share/applications/[^/]+\.desktop$'; done | head -n1)"
+if [ -n "$M" ]; then
+  M="$(basename "$M")"
+else
+  echo "WARNING: Proton Mail desktop app not installed; using the Flatpak's name" >&2
+  M=me.proton.Mail.desktop
+fi
+
+# --- Proton VPN ------------------------------------------------------------
+dpkg -s proton-vpn-gtk-app >/dev/null 2>&1 || { echo "ERROR: proton-vpn-gtk-app not installed" >&2; exit 1; }
+
+mkdir -p /etc/xdg /usr/share/ricochet
+cat > /etc/xdg/mimeapps.list <<EOM
+[Default Applications]
+x-scheme-handler/http=$B
+x-scheme-handler/https=$B
+x-scheme-handler/about=$B
+x-scheme-handler/unknown=$B
+text/html=$B
+application/xhtml+xml=$B
+application/pdf=$B
+x-scheme-handler/mailto=$M
+EOM
+cp /etc/xdg/mimeapps.list /etc/xdg/cosmic-mimeapps.list
+# The Hub reads the real desktop-file names from here.
+printf 'BROWSER=%s\nMAIL=%s\n' "$B" "$M" > /usr/share/ricochet/default-apps
+
+# --- Installers --------------------------------------------------------------
+C=/usr/share/applications/calamares.desktop
+if [ -f "$C" ] && ! grep -q '^NoDisplay=true' "$C"; then
+  sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$C"
+fi
+[ -x /usr/lib/ricochet/installer/ricochet-install-backend ] || {
+  echo "ERROR: installer backend missing or not executable" >&2; exit 1; }
+python3 -c 'import ast,sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' \
+  /usr/lib/ricochet/installer/ricochet_installer.py \
+  /usr/lib/ricochet/installer/ricochet-install-backend \
+  /usr/lib/ricochet/hub/ricochet_hub.py \
+  /usr/bin/ricochet-display-tune
+echo "default apps OK: browser=$B mail=$M"

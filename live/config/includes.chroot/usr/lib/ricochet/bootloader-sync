@@ -1,0 +1,57 @@
+#!/bin/sh
+# ricochet-bootloader-sync: reinstall GRUB to the boot disk after GRUB or shim
+# package upgrades, the way the Ricochet installer first installed it.
+#
+# Debian does this through the grub-efi-amd64 / grub-pc packages, but their
+# script names the EFI folder after GRUB_DISTRIBUTOR ("ricochet"), while
+# Debian's signed GRUB (Secure Boot) only finds its config in EFI/debian. So
+# Ricochet keeps the installer's exact command here, run by apt after every
+# dpkg run (/etc/apt/apt.conf.d/90ricochet-bootloader). It only acts when a
+# boot package version changed.
+#
+#   bootloader-sync            reinstall if GRUB/shim changed since last time
+#   bootloader-sync --record   only remember the current versions (installer)
+#
+# Settings: /etc/ricochet/bootloader, written by the installer:
+#   TARGET=x86_64-efi           (UEFI, Secure Boot capable)
+#   TARGET=i386-pc DEVICE=/dev/disk/by-id/...   (BIOS)
+# Without that file (live session, Calamares installs) it does nothing.
+
+CONF=/etc/ricochet/bootloader
+STAMP=/var/lib/ricochet/bootloader.versions
+
+[ -r "$CONF" ] || exit 0
+TARGET=; DEVICE=
+. "$CONF"
+
+versions() {
+  dpkg-query -W -f='${Package} ${Version} ${db:Status-Status}\n' \
+    grub-common grub-efi-amd64-bin grub-efi-amd64-signed grub-pc-bin \
+    shim-signed shim-unsigned 2>/dev/null | grep ' installed$'
+}
+
+record() { mkdir -p "${STAMP%/*}" && versions > "$STAMP"; }
+
+[ "$1" = --record ] && { record; exit 0; }
+[ "$(versions)" = "$(cat "$STAMP" 2>/dev/null)" ] && exit 0
+
+warn() { echo "ricochet-bootloader-sync: WARNING: $*" >&2; }
+echo "ricochet-bootloader-sync: boot loader packages changed; reinstalling GRUB"
+
+case "$TARGET" in
+  x86_64-efi)
+    if ! mountpoint -q /boot/efi; then
+      mount /boot/efi 2>/dev/null || { warn "/boot/efi is not mounted; GRUB not updated"; exit 0; }
+    fi
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi \
+      --bootloader-id=debian --uefi-secure-boot ||
+      { warn "grub-install failed; the old boot loader is still in place"; exit 0; }
+    ;;
+  i386-pc)
+    [ -b "$DEVICE" ] || { warn "boot disk $DEVICE not found; GRUB not updated"; exit 0; }
+    grub-install --target=i386-pc "$DEVICE" ||
+      { warn "grub-install failed; the old boot loader is still in place"; exit 0; }
+    ;;
+  *) warn "unknown TARGET '$TARGET' in $CONF"; exit 0 ;;
+esac
+record

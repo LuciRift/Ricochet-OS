@@ -1,0 +1,3 @@
+// Reinstall GRUB to the boot disk when GRUB or shim is upgraded.
+// See /usr/lib/ricochet/bootloader-sync.
+DPkg::Post-Invoke { "if [ -x /usr/lib/ricochet/bootloader-sync ]; then /usr/lib/ricochet/bootloader-sync || true; fi"; };

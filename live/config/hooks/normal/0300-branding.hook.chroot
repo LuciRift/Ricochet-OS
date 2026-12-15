@@ -1,0 +1,64 @@
+#!/bin/sh
+# Ricochet identity. /usr/lib/os-release belongs to base-files, so divert it to
+# keep upgrades from reverting it. VERSION_CODENAME stays "trixie" because apt
+# tooling (extrepo, third-party repo scripts) reads it.
+set -e
+
+dpkg-divert --quiet --local --no-rename --add /usr/lib/os-release
+cp /usr/lib/ricochet/os-release /usr/lib/os-release
+ln -sf ../usr/lib/os-release /etc/os-release
+
+# Console login banner. \n (hostname) and \l (tty) are getty escapes and must
+# reach the file literally, so no echo (dash's echo would expand them).
+cat > /etc/issue <<'EOF'
+Ricochet OS \n \l
+
+EOF
+echo "Ricochet OS" > /etc/issue.net
+
+# --- Boot splash (Plymouth) --------------------------------------------------
+# The Ricochet theme reuses the stock spinner's animation frames and dialog
+# images; only the logo (watermark.png, rendered by build.sh) and the colours
+# are ours.
+P=/usr/share/plymouth/themes
+[ -f "$P/ricochet/watermark.png" ] || { echo "ERROR: Plymouth logo missing" >&2; exit 1; }
+[ -d "$P/spinner" ] || { echo "ERROR: plymouth spinner theme (plymouth-themes) missing" >&2; exit 1; }
+for f in "$P"/spinner/*.png; do
+  case "$(basename "$f")" in watermark.png|bgrt-fallback.png) continue ;; esac
+  cp -n "$f" "$P/ricochet/"
+done
+plymouth-set-default-theme ricochet
+
+# Debian's initramfs hook (/usr/share/initramfs-tools/hooks/plymouth) replaces
+# the watermark of ANY two-step theme with desktop-base's "debian 13" logo, and
+# also copies plymouth's debian-logo.png. Put the Ricochet logo in both places
+# (diverted, so package upgrades don't bring Debian's back).
+# The diverted originals go outside debian-logos/ so 0310-debrand, which
+# mirrors that directory, doesn't pick them up.
+for f in /usr/share/desktop-base/debian-logos/logo-text-version-64.png \
+         /usr/share/plymouth/debian-logo.png; do
+  [ -e "$f" ] || continue
+  dpkg-divert --quiet --local --rename \
+    --divert "/usr/share/plymouth/$(basename "$f").debian-distrib" --add "$f"
+  cp "$P/ricochet/watermark.png" "$f"
+done
+
+# --- Boot menu (GRUB) for installed systems ----------------------------------
+# GRUB reads the theme from /boot so it also works with an encrypted root.
+mkdir -p /boot/grub/themes
+rm -rf /boot/grub/themes/ricochet
+cp -a /usr/share/grub/themes/ricochet /boot/grub/themes/ricochet
+
+# Rebuild the initramfs so it carries the splash (and early efivarfs/nvidia).
+update-initramfs -u -k all
+
+# Fail the build if the splash logo in the initramfs isn't ours.
+want="$(md5sum < "$P/ricochet/watermark.png")"
+for img in /boot/initrd.img-*; do
+  x="$(mktemp -d)"
+  unmkinitramfs "$img" "$x"
+  got="$(find "$x" -path '*plymouth/themes/ricochet/watermark.png' -exec md5sum {} \; -quit | cut -d' ' -f1)"
+  rm -rf "$x"
+  [ "$got  -" = "$want" ] || { echo "ERROR: $img has the wrong boot splash logo" >&2; exit 1; }
+done
+echo "splash logo OK"

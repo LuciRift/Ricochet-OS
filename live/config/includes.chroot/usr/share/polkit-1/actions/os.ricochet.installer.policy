@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Live session only: lets the signed-in live user run the Ricochet installer
+     backend without a password (the live user already has passwordless sudo).
+     The installer deletes this file from the installed system. -->
+<policyconfig>
+  <vendor>Ricochet OS</vendor>
+  <action id="os.ricochet.installer.run">
+    <description>Install Ricochet OS</description>
+    <message>Installing Ricochet OS requires administrator rights</message>
+    <icon_name>ricochet</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/ricochet/installer/ricochet-install-backend</annotate>
+  </action>
+</policyconfig>

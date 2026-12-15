@@ -1,0 +1,9 @@
+# Only the browser comes from Brave's repository: Brave Origin (the
+# stripped-down edition, free on Linux) and the repo's keyring package.
+Package: *
+Pin: origin brave-browser-apt-release.s3.brave.com
+Pin-Priority: 100
+
+Package: brave-origin brave-keyring
+Pin: origin brave-browser-apt-release.s3.brave.com
+Pin-Priority: 500

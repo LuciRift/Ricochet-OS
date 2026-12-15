@@ -1,0 +1,13 @@
+# NVIDIA driver from NVIDIA's debian13 repo (open kernel modules: required
+# for RTX 50 / Blackwell, such as the RTX 5070 Ti). scripts/build.sh picks
+# the newest driver branch in the repo and pins it (nvidia-pinning.list.chroot).
+nvidia-open
+nvidia-settings
+nvidia-persistenced
+nvidia-vaapi-driver
+# EGL on GBM and EGL-Wayland: cosmic-comp renders through these.
+libnvidia-egl-gbm1
+libnvidia-egl-wayland1
+vulkan-tools
+mesa-utils
+mokutil

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" width="800" height="440">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#141a2e"/>
+      <stop offset="1" stop-color="#06080d"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#00318A"/>
+      <stop offset="1" stop-color="#8f7bff"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="440" fill="url(#bg)"/>
+  <polyline points="560,420 660,170 720,300 800,120" fill="none" stroke="url(#accent)" stroke-opacity="0.5" stroke-width="6" stroke-linejoin="round"/>
+  <rect x="60" y="120" width="72" height="6" rx="3" fill="url(#accent)"/>
+  <text x="60" y="190" font-family="Inter, DejaVu Sans, sans-serif" font-size="44" font-weight="700" fill="#ffffff">Tuned for play</text>
+  <text font-family="Inter, DejaVu Sans, sans-serif" font-size="22" fill="#b8c0d4">
+    <tspan x="60" y="250">Fresh kernel, ntsync, zram and a gaming-tuned</tspan>
+    <tspan x="60" y="284">desktop on a rock-solid, stable base.</tspan>
+    <tspan x="60" y="318">Sit back, the install takes a few minutes.</tspan>
+  </text>
+</svg>

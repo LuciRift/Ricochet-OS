@@ -1,0 +1,38 @@
+# Calamares branding for Ricochet OS. PNG images are rendered from
+# branding/*.svg by build.sh.
+---
+componentName:  ricochet
+
+welcomeStyleCalamares:   false
+welcomeExpandingLogo:    true
+windowExpanding:    normal
+windowSize: 1024px,660px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+
+strings:
+    productName:         "Ricochet OS"
+    shortProductName:    "Ricochet OS"
+    version:             "@VERSION@"
+    shortVersion:        "@VERSION@"
+    versionedName:       "Ricochet OS @VERSION@"
+    shortVersionedName:  "Ricochet OS @VERSION@"
+    bootloaderEntryName: "Ricochet OS"
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "welcome.png"
+
+slideshow:               "show.qml"
+slideshowAPI:            2
+
+style:
+    SidebarBackground:        "#0a0d14"
+    SidebarText:              "#ffffff"
+    SidebarTextCurrent:       "#0a0d14"
+    SidebarBackgroundCurrent: "#00318A"
+
+uploadServer:
+    type:    "none"
