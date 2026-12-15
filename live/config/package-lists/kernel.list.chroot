@@ -1,0 +1,20 @@
+# Kernel itself is added by live-build (--linux-packages). Pinned to
+# trixie-backports via config/archives/trixie-backports.pref.chroot.
+#
+# Target machine: Ryzen 7 9700X (Zen 5), RTX 5070 Ti, Gigabyte B650 UD AX-Y1
+# (Realtek RTL8125 2.5GbE, Realtek RTL8851BE Wi-Fi 6 + Bluetooth, ALC897).
+amd64-microcode
+firmware-amd-graphics
+firmware-linux
+firmware-linux-nonfree
+firmware-misc-nonfree
+# rtw89 (RTL8851BE Wi-Fi), btrtl (its Bluetooth), r8169 (RTL8125)
+firmware-realtek
+# Common Wi-Fi cards, so the image still works on other machines.
+firmware-iwlwifi
+firmware-atheros
+intel-microcode
+nvme-cli
+smartmontools
+build-essential
+dkms

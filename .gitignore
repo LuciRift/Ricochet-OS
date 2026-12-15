@@ -1,0 +1,15 @@
+out/
+*.iso
+live/.build/
+live/cache/
+live/chroot/
+live/binary/
+live/build.log
+live/config/binary
+live/config/bootstrap
+live/config/chroot
+live/config/common
+live/config/source
+live/config/archives/*.key.*
+# COSMIC packages built by cosmic/build-cosmic.sh
+live/config/packages.chroot/

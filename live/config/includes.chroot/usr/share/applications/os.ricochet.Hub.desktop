@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ricochet Hub
+Comment=Welcome, graphics driver, displays and gaming setup
+Exec=ricochet-hub
+Icon=ricochet
+Terminal=false
+Categories=Settings;System;GTK;
+Keywords=welcome;display;refresh;nvidia;driver;gaming;wallpaper;proton;ricochet;
+StartupNotify=true
+DBusActivatable=false

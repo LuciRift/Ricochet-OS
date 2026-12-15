@@ -1,0 +1,14 @@
+# Native gaming tools. 32-bit libs, Steam and Wine are installed by
+# config/hooks/normal/0010-multiarch-gaming.hook.chroot (they need i386).
+gamemode
+mangohud
+gamescope
+goverlay
+vkbasalt
+steam-devices
+mesa-vulkan-drivers
+libvulkan1
+vulkan-tools
+zram-tools
+linux-cpupower
+power-profiles-daemon

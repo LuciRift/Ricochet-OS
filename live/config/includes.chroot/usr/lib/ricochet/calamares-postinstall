@@ -1,0 +1,114 @@
+#!/bin/sh
+# Called by Calamares (shellprocess@postinstall) from the live system, with the
+# freshly unpacked target mounted at $1. Calamares has already bind-mounted
+# /proc, /sys, /dev, /run and efivars into the target (mount.conf extraMounts).
+set -e
+
+ROOT="$1"
+if [ -z "$ROOT" ] || [ ! -d "$ROOT/lib/modules" ]; then
+  echo "calamares-postinstall: bad target root '$ROOT'" >&2
+  exit 1
+fi
+
+MEDIUM=/run/live/medium/live
+
+# live-build may keep the kernel only on the ISO (live/vmlinuz*). The installed
+# system needs /boot/vmlinuz-<version> for initramfs and GRUB.
+for kdir in "$ROOT"/lib/modules/*; do
+  kver="$(basename "$kdir")"
+  [ -e "$ROOT/boot/vmlinuz-$kver" ] && continue
+  if [ -e "$MEDIUM/vmlinuz-$kver" ]; then
+    cp "$MEDIUM/vmlinuz-$kver" "$ROOT/boot/vmlinuz-$kver"
+  elif [ -e "$MEDIUM/vmlinuz" ]; then
+    cp "$MEDIUM/vmlinuz" "$ROOT/boot/vmlinuz-$kver"
+  else
+    echo "calamares-postinstall: no kernel image found for $kver" >&2
+    exit 1
+  fi
+done
+
+# The installer launcher only makes sense in the live session.
+rm -f "$ROOT/usr/share/applications/ricochet-install.desktop"
+
+# GRUB/shim upgrades reinstall the boot loader (/usr/lib/ricochet/bootloader-sync).
+# The Ricochet installer has already written its settings; for Calamares, cover
+# UEFI only (EFI/debian, like its bootloader module). On BIOS the user picks the
+# GRUB disk in Calamares, so don't guess one.
+if [ ! -e "$ROOT/etc/ricochet/bootloader" ] && [ -d /sys/firmware/efi ]; then
+  mkdir -p "$ROOT/etc/ricochet"
+  printf '%s\n' "# Written by calamares-postinstall; read by /usr/lib/ricochet/bootloader-sync." \
+    "TARGET=x86_64-efi" > "$ROOT/etc/ricochet/bootloader"
+  chroot "$ROOT" /usr/lib/ricochet/bootloader-sync --record || true
+fi
+
+# --- Secure Boot: per-machine DKMS signing key for the NVIDIA modules --------
+# The ISO ships without a signing key (hooks/9000-cleanup). Every install gets
+# its own key so no two machines trust the same one.
+#
+# With Secure Boot on: rebuild + sign the NVIDIA modules with the new key and
+# queue it for enrollment with a one-time password. The Ricochet installer
+# makes up that password, passes it in RICOCHET_MOK_PASSWORD and shows it on
+# its last page. On the next boot the blue "MOK management" screen appears:
+# Enroll MOK -> Continue -> Yes -> the password -> Reboot.
+# Calamares (the fallback installer) has no way to show a password, so there
+# the key is only created, and Ricochet Hub > Graphics & Driver > Enroll key
+# finishes the job after first boot.
+# With Secure Boot off: just create the key, so turning Secure Boot on later
+# only needs that same Enroll key button (or `sudo /usr/lib/ricochet/mok-enroll`).
+
+# PCs without an NVIDIA GPU (AMD, Intel or virtual graphics, which run on
+# Mesa) get the key too, so an NVIDIA card added later only needs the Hub's
+# Enroll key button, but no enrollment screen on the first boot.
+has_nvidia=false
+for dev in /sys/bus/pci/devices/*; do
+  [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] || continue
+  case "$(cat "$dev/class" 2>/dev/null)" in 0x03*) has_nvidia=true ;; esac
+done
+
+sb_enabled=false
+if command -v mokutil >/dev/null 2>&1 && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then
+  sb_enabled=true
+fi
+
+if [ ! -f "$ROOT/var/lib/dkms/mok.key" ]; then
+  mkdir -p "$ROOT/var/lib/dkms"
+  chroot "$ROOT" openssl req -new -x509 -nodes -days 36500 -newkey rsa:2048 \
+    -subj "/CN=Ricochet OS DKMS key for $(cat "$ROOT/etc/hostname" 2>/dev/null || echo ricochet)/" \
+    -keyout /var/lib/dkms/mok.key -outform DER -out /var/lib/dkms/mok.pub
+  chmod 600 "$ROOT/var/lib/dkms/mok.key"
+fi
+
+if $sb_enabled && ! $has_nvidia; then
+  echo "calamares-postinstall: no NVIDIA GPU; skipping Secure Boot key enrollment"
+elif $sb_enabled; then
+  echo "calamares-postinstall: Secure Boot is on; re-signing NVIDIA modules"
+  for kdir in "$ROOT"/lib/modules/*; do
+    kver="$(basename "$kdir")"
+    [ -d "$ROOT/usr/src/linux-headers-$kver" ] || continue
+    # "nvidia/620.70.10, 6.17.8+deb13-amd64, x86_64: installed" -> nvidia/620.70.10
+    chroot "$ROOT" dkms status -k "$kver" 2>/dev/null | sed -n 's/^\([^,]*\/[^,]*\),.*installed.*/\1/p' |
+      while read -r modver; do
+        chroot "$ROOT" dkms install --force "$modver" -k "$kver"
+      done
+  done
+
+  queued=false
+  if [ -n "${RICOCHET_MOK_PASSWORD:-}" ]; then
+    if MOK_PASSWORD="$RICOCHET_MOK_PASSWORD" /usr/lib/ricochet/mok-enroll "$ROOT" </dev/null; then
+      queued=true
+      mkdir -p "$ROOT/var/lib/ricochet"
+      : > "$ROOT/var/lib/ricochet/mok-queued"   # tells the installer to show the password
+    else
+      echo "calamares-postinstall: WARNING: could not queue MOK enrollment" >&2
+    fi
+  fi
+
+  if ! $queued; then
+    cat > "$ROOT/etc/motd" <<'EOM'
+Ricochet OS: Secure Boot is on. If the NVIDIA driver isn't loaded
+(nvidia-smi fails), enroll this machine's signing key: Ricochet Hub >
+Graphics & Driver > Enroll key (or: sudo /usr/lib/ricochet/mok-enroll),
+then restart, choose Enroll MOK and type the one-time password you chose.
+EOM
+  fi
+fi

@@ -1,0 +1,7 @@
+Ricochet OS system-wide COSMIC defaults. COSMIC reads /usr/share/cosmic for
+any setting a user hasn't changed (each file is one cosmic-config key, in RON).
+  - dark mode only, no automatic light/dark switching
+  - Ricochet wallpaper on every display
+  - Ricochet blue accent
+Monitor modes are per-monitor, so they're set at first login by
+/usr/bin/ricochet-display-tune (native resolution, highest refresh, VRR).

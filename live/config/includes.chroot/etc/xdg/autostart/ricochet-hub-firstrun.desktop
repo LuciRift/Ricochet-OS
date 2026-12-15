@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ricochet Hub (first login)
+Comment=Opens the Ricochet Hub once at first login
+Exec=ricochet-hub --first-run
+Terminal=false
+OnlyShowIn=COSMIC;
+NoDisplay=true

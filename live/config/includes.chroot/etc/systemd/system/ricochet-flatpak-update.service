@@ -1,0 +1,13 @@
+[Unit]
+Description=Ricochet OS: update Flatpak apps (Proton Pass, Heroic, Lutris...)
+Wants=network-online.target
+After=network-online.target
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+# Never while a game runs (gamescope, or anything Steam launched).
+ExecCondition=/bin/sh -c '! pgrep -x gamescope >/dev/null && ! pgrep -f "SteamLaunch AppId" >/dev/null'
+ExecStart=/usr/bin/flatpak update --system --noninteractive -y
+Nice=19
+IOSchedulingClass=idle

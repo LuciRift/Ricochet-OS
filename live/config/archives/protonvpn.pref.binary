@@ -1,0 +1,8 @@
+# Only Proton VPN's own packages come from Proton's repository.
+Package: *
+Pin: origin repo.protonvpn.com
+Pin-Priority: 100
+
+Package: proton-vpn-* python3-proton-* protonvpn-stable-release
+Pin: origin repo.protonvpn.com
+Pin-Priority: 500

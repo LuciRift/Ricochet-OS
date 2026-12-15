@@ -1,0 +1,27 @@
+# Live session + installers. The live-only tools (not shim/grub/efibootmgr)
+# are removed from the installed system by the Ricochet installer
+# (/usr/lib/ricochet/installer/ricochet-install-backend) and by Calamares
+# (/etc/calamares/modules/packages.conf), which stays as a hidden fallback.
+live-boot
+live-config
+live-config-systemd
+calamares
+qt6-svg-plugins
+shim-signed
+grub-efi-amd64-signed
+grub-efi-amd64-bin
+grub-pc-bin
+efibootmgr
+# Encrypted installs: unlock the LUKS root from the initramfs.
+cryptsetup
+cryptsetup-initramfs
+# Tools the Ricochet installer runs. Listed explicitly so they stay installed
+# (and can't be autoremoved) after Calamares is purged from the new system.
+squashfs-tools
+dosfstools
+btrfs-progs
+parted
+locales
+console-setup
+# Windows next to Ricochet: GRUB lists the Windows Boot Manager.
+os-prober

@@ -1,0 +1,15 @@
+#!/bin/sh
+# First time the machine is online: install any bundled Flathub app that's
+# missing (the image already ships them) and bring them all up to date.
+# Runs once; delete the stamp file to re-run.
+set -e
+STAMP=/var/lib/ricochet/firstboot-flatpaks.done
+. /usr/lib/ricochet/flatpak-apps
+
+flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --system --noninteractive --assumeyes --or-update flathub $RICOCHET_FLATPAKS
+flatpak install --system --noninteractive --assumeyes --or-update flathub $RICOCHET_FLATPAK_LAYERS || true
+flatpak update --system --noninteractive --assumeyes || true
+
+mkdir -p "$(dirname "$STAMP")"
+touch "$STAMP"

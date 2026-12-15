@@ -1,0 +1,50 @@
+# COSMIC desktop (pop-os), Wayland only. Built from source for Debian 13 by
+# cosmic/build-cosmic.sh; live-build installs it from config/packages.chroot.
+# No X server, no X sessions: see config/archives/no-x11.pref.chroot.
+cosmic-session
+cosmic-greeter
+cosmic-comp
+xdg-desktop-portal-cosmic
+xdg-desktop-portal-gtk
+xwayland
+cosmic-files
+cosmic-term
+cosmic-edit
+cosmic-store
+cosmic-settings
+cosmic-player
+cosmic-wallpapers
+pop-launcher
+pop-fonts
+greetd
+# COSMIC Store: Flatpak apps from Flathub.
+flatpak
+network-manager
+bluez
+pipewire-audio
+wireplumber
+plymouth
+plymouth-themes
+fonts-noto
+fonts-noto-color-emoji
+fonts-open-sans
+fonts-inter
+papirus-icon-theme
+gnome-keyring
+switcheroo-control
+libnotify-bin
+file-roller
+p7zip-full
+curl
+wget
+git
+sudo
+# Default apps (Proton Mail is a .deb installed by hooks/normal/0330-default-apps)
+brave-origin
+proton-vpn-gtk-app
+# Ricochet Hub / installer (GTK4 + libadwaita, Python)
+python3-gi
+gir1.2-gtk-4.0
+gir1.2-adw-1
+gir1.2-gnomedesktop-4.0
+gparted

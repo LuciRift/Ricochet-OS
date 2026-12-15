@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ricochet display tuning (first login)
+Comment=Native resolution, highest refresh rate and VRR on every display
+Exec=ricochet-display-tune --first-run
+Terminal=false
+OnlyShowIn=COSMIC;
+NoDisplay=true

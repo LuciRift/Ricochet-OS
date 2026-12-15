@@ -1,0 +1,15 @@
+[Unit]
+Description=Ricochet OS: open-source driver for NVIDIA cards older than RTX 20
+DefaultDependencies=no
+# nvidia loads from the initramfs, so by now it has bound every card it supports.
+After=systemd-modules-load.service systemd-udev-trigger.service
+Before=display-manager.service cosmic-greeter.service
+# Safe graphics mode (nomodeset) means no GPU driver at all.
+ConditionKernelCommandLine=!nomodeset
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/ricochet/gpu-fallback
+
+[Install]
+WantedBy=sysinit.target

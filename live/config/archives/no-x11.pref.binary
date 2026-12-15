@@ -1,0 +1,15 @@
+# Ricochet OS is Wayland only: no X server, no X sessions, no X display
+# managers. Priority -1 means apt never installs these, even as a
+# Recommends (cosmic-greeter recommends xinit, for example).
+#
+# Xwayland stays: cosmic-comp starts it on demand inside the Wayland session
+# for apps that only speak X11 (Steam, Proton/Wine games). So do the X11
+# client libraries (libx11-6, libxcb1...), which those apps link against,
+# and xserver-common (keymaps and shared X data Xwayland needs; no server).
+Package: xserver-xorg* xinit x11-xserver-utils x11-session-utils xterm xserver-xephyr xvfb xnest
+Pin: release *
+Pin-Priority: -1
+
+Package: gdm3 lightdm* sddm slim xdm lxdm nodm gnome-session* gnome-shell* xfce4-session lxsession
+Pin: release *
+Pin-Priority: -1

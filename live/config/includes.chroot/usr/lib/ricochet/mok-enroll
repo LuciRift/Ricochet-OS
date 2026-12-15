@@ -1,0 +1,56 @@
+#!/bin/sh
+# ricochet-mok-enroll: queue this machine's NVIDIA module-signing key for
+# Secure Boot enrollment. On the next restart the blue "MOK management" screen
+# asks to enroll it: Enroll MOK -> Continue -> Yes -> the one-time password
+# given here -> Reboot.
+#
+#   mok-enroll [ROOT]    ROOT: target system (installer use); default /
+#
+# The one-time password is read from the MOK_PASSWORD environment variable,
+# or else from the first line of standard input. There is no built-in
+# password: every machine's enrollment uses one its owner chose.
+# The MOK screen uses a US keyboard layout, so keep it to plain letters and
+# digits.
+#
+# Run as root (the Ricochet Hub runs it through pkexec).
+set -e
+ROOT="${1:-}"
+KEY="$ROOT/var/lib/dkms/mok.pub"
+
+[ "$(id -u)" = 0 ] || { echo "mok-enroll: run as root" >&2; exit 1; }
+[ -f "$KEY" ] || { echo "mok-enroll: no signing key at $KEY" >&2; exit 1; }
+
+if mokutil --test-key "$KEY" 2>/dev/null | grep -q 'already enrolled'; then
+  echo "mok-enroll: key already enrolled"
+  exit 0
+fi
+
+PASSWORD="${MOK_PASSWORD:-}"
+if [ -z "$PASSWORD" ] && [ ! -t 0 ]; then
+  IFS= read -r PASSWORD || true
+fi
+if [ -z "$PASSWORD" ] && [ -t 0 ]; then
+  stty -echo 2>/dev/null || true
+  printf 'One-time password for the Secure Boot key screen: ' >&2
+  IFS= read -r PASSWORD || true
+  stty echo 2>/dev/null || true
+  echo >&2
+fi
+[ -n "$PASSWORD" ] || { echo "mok-enroll: no password given" >&2; exit 2; }
+# mokutil accepts 1-256 characters; shim's screen can't type non-ASCII.
+case "$PASSWORD" in
+  *[!A-Za-z0-9._-]*) echo "mok-enroll: use only letters, digits, '.', '_' and '-'" >&2; exit 2 ;;
+esac
+[ "${#PASSWORD}" -ge 4 ] || { echo "mok-enroll: use at least 4 characters" >&2; exit 2; }
+
+hash="$(mktemp)"
+trap 'rm -f "$hash"' EXIT
+mokutil --generate-hash="$PASSWORD" > "$hash"
+unset PASSWORD MOK_PASSWORD
+# A request that is already queued makes --import fail; replace it.
+mokutil --revoke-import >/dev/null 2>&1 || true
+mokutil --import "$KEY" --hash-file "$hash"
+# Wait at the enrollment screen for a key press instead of shim's default
+# 10 seconds (it drops the request when the countdown runs out).
+mokutil --timeout -1 || echo "mok-enroll: WARNING: could not turn off the MOK screen timeout" >&2
+echo "mok-enroll: key queued; restart and choose Enroll MOK, then type the one-time password"

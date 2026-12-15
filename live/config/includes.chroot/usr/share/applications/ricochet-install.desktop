@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install Ricochet OS
+Comment=Install Ricochet OS to this computer
+Exec=ricochet-installer
+Icon=ricochet
+Terminal=false
+Categories=System;
+StartupNotify=true
+StartupWMClass=os.ricochet.Installer
+Keywords=install;installer;setup;disk;

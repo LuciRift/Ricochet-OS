@@ -1,0 +1,6 @@
+# Ricochet OS: compressed RAM swap instead of a swap partition.
+ALGO=zstd
+# 25% of RAM (8 GB on the 32 GB reference machine): plenty of headroom,
+# without starving games of real memory.
+PERCENT=25
+PRIORITY=100
