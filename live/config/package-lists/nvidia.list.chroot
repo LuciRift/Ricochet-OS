@@ -1,13 +1,20 @@
-# NVIDIA driver from NVIDIA's debian13 repo (open kernel modules: required
+# NVIDIA driver from NVIDIA's debian13 repo, open kernel modules (required
 # for RTX 50 / Blackwell, such as the RTX 5070 Ti). scripts/build.sh picks
 # the newest driver branch in the repo and pins it (nvidia-pinning.list.chroot).
-nvidia-open
-nvidia-settings
-nvidia-persistenced
+#
+# Wayland only: NVIDIA's "nvidia-open" and "nvidia-driver" metapackages
+# depend on xserver-xorg-video-nvidia, its X11 driver, which pulls in the X
+# server. So the driver is installed from its parts instead:
+#   kernel modules, firmware and modprobe config
+nvidia-kernel-open-dkms
+nvidia-kernel-support
+#   OpenGL, EGL (GBM + Wayland, used by cosmic-comp), GLES, Vulkan, NGX (DLSS)
+nvidia-driver-libs
+#   nvidia-smi, CUDA, NVENC/NVDEC (game streaming and recording), persistenced
+nvidia-driver-cuda
+#   VDPAU video decode, and VA-API through nvidia-vaapi-driver
+nvidia-vdpau-driver
 nvidia-vaapi-driver
-# EGL on GBM and EGL-Wayland: cosmic-comp renders through these.
-libnvidia-egl-gbm1
-libnvidia-egl-wayland1
 vulkan-tools
 mesa-utils
 mokutil

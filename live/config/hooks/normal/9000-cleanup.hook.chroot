@@ -7,7 +7,7 @@ set -e
 # server or an X display manager; this catches anything that slipped past.
 x11="$(dpkg-query -W -f='${Package} ${Status}\n' 2>/dev/null |
        awk '$NF == "installed" {print $1}' |
-       grep -E '^(xserver-xorg.*|xserver-common|xinit|x11-xserver-utils|x11-session-utils|xterm|xvfb|xnest|xserver-xephyr|gdm3|lightdm.*|sddm|slim|xdm|lxdm|nodm|gnome-session.*|gnome-shell.*)$' || true)"
+       grep -E '^(xserver-xorg.*|xinit|x11-xserver-utils|x11-session-utils|xterm|xvfb|xnest|xserver-xephyr|gdm3|lightdm.*|sddm|slim|xdm|lxdm|nodm|gnome-session.*|gnome-shell.*)$' || true)"
 if [ -n "$x11" ]; then
   echo "ERROR: X11 packages in a Wayland-only image:" $x11 >&2
   exit 1

@@ -21,6 +21,11 @@ if ($distros -notcontains $Distro) {
   throw "WSL distro '$Distro' not found. Run: wsl --install -d Debian"
 }
 
+# From here on, failures are judged by WSL's exit codes. With "Stop", Windows
+# PowerShell 5.1 aborts on any stderr line from a Linux tool (e.g. rustup's
+# "info:" messages) as soon as the output is redirected or piped to a log.
+$ErrorActionPreference = "Continue"
+
 $repo = Split-Path -Parent $PSScriptRoot
 $wslRepo = (wsl.exe -d $Distro -u root -- wslpath -a ($repo -replace '\\', '/')).Trim()
 

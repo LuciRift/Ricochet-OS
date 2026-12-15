@@ -23,8 +23,11 @@ TAG="${COSMIC_EPOCH_TAG:?COSMIC_EPOCH_TAG missing in branding/upstream.conf}"
 CHROOT="${COSMIC_CHROOT:-$HOME/ricochet-cosmic-chroot}"
 OUT="$REPO/live/config/packages.chroot"
 STAMP="$OUT/.cosmic-epoch"
+# The stamp is the release tag plus the build recipe, so changing either one
+# reruns the build (finished components are cached inside the chroot).
+WANT="$TAG $(cat "$REPO/cosmic/build-in-chroot.sh" "$0" | sha256sum | cut -c1-16)"
 
-if [ "${FORCE:-0}" != 1 ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$TAG" ] &&
+if [ "${FORCE:-0}" != 1 ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$WANT" ] &&
    ls "$OUT"/cosmic-session_*.deb >/dev/null 2>&1; then
   echo ">> COSMIC $TAG already built (FORCE=1 to rebuild)"
   exit 0
@@ -65,9 +68,11 @@ chroot "$CHROOT" env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.U
 echo ">> Collecting packages into live/config/packages.chroot"
 mkdir -p "$OUT"
 rm -f "$OUT"/*.deb
-# Debug-symbol packages (-dbgsym) aren't needed in the image.
-find "$CHROOT/build/debs" -maxdepth 1 -name '*.deb' ! -name '*-dbgsym_*' -exec cp {} "$OUT/" \;
+# Not in the image: debug symbols (-dbgsym), the Ubuntu live-CD variant of
+# the first-run wizard (needs casper), and Pop's GNOME Shell bits.
+find "$CHROOT/build/debs" -maxdepth 1 -name '*.deb' ! -name '*-dbgsym_*' ! -name '*-casper_*' \
+  ! -name 'gnome-shell-extension-*' ! -name 'pop-gnome-shell-theme_*' -exec cp {} "$OUT/" \;
 ls "$OUT"/cosmic-session_*.deb "$OUT"/cosmic-comp_*.deb "$OUT"/cosmic-greeter_*.deb >/dev/null ||
   { echo "ERROR: core COSMIC packages are missing from the build" >&2; exit 1; }
-echo "$TAG" > "$STAMP"
+echo "$WANT" > "$STAMP"
 echo ">> COSMIC $TAG: $(ls "$OUT"/*.deb | wc -l) packages"

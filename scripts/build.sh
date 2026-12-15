@@ -170,12 +170,6 @@ fetch_pinned() { # url sha256 dest (cached)
   echo "$2  $3" | sha256sum -c - >/dev/null || { echo "ERROR: checksum mismatch for $1" >&2; rm -f "$3"; return 1; }
 }
 
-echo ">> Adding adw-gtk3 (dark libadwaita look for GTK3 apps)"
-fetch_pinned "$ADW_GTK3_URL" "$ADW_GTK3_SHA256" "$CACHE/$(basename "$ADW_GTK3_URL")" || exit 1
-mkdir -p "$INC/usr/share/themes" "$INC/usr/share/icons"
-rm -rf "$INC/usr/share/themes/adw-gtk3" "$INC/usr/share/themes/adw-gtk3-dark"
-tar -xJf "$CACHE/$(basename "$ADW_GTK3_URL")" -C "$INC/usr/share/themes"
-[ -d "$INC/usr/share/themes/adw-gtk3-dark" ] || { echo "ERROR: adw-gtk3-dark not in $ADW_GTK3_URL" >&2; exit 1; }
 
 echo ">> Fetching Brave repository signing key"
 fetch_pinned "$BRAVE_KEY_URL" "$BRAVE_KEY_SHA256" "$CACHE/brave-browser-archive-keyring.gpg" || exit 1
@@ -202,10 +196,14 @@ echo ">> Adding Proton Mail desktop (.deb)"
 PM="$CACHE/protonmail-$(basename "$(dirname "$PROTONMAIL_DEB_URL")").deb"
 fetch_pinned512 "$PROTONMAIL_DEB_URL" "$PROTONMAIL_DEB_SHA512" "$PM" || exit 1
 mkdir -p "$WORK/config/packages.chroot"
-cp "$PM" "$WORK/config/packages.chroot/"
-# live-build only makes config/packages.chroot available; the package list
-# is what installs it, so name it by the .deb's own Package field.
-dpkg-deb -f "$PM" Package > "$WORK/config/package-lists/proton-mail.list.chroot"
+# live-build only picks up local packages named <name>_<version>_<arch>.deb
+# (Proton's download is "ProtonMail-desktop-beta.deb"), and only installs
+# what a package list names, so both come from the .deb's own control fields.
+pm_name="$(dpkg-deb -f "$PM" Package)"
+pm_file="${pm_name}_$(dpkg-deb -f "$PM" Version | sed 's/^[0-9]*://')_$(dpkg-deb -f "$PM" Architecture).deb"
+cp "$PM" "$WORK/config/packages.chroot/$pm_file"
+echo "$pm_name" > "$WORK/config/package-lists/proton-mail.list.chroot"
+echo "   $pm_file"
 
 echo ">> Adding Proton-GE for Steam"
 GE="$CACHE/$(basename "$PROTON_GE_URL")"
@@ -215,9 +213,9 @@ rm -rf "$CT"; mkdir -p "$CT"
 tar -xzf "$GE" -C "$CT"
 ls "$CT"/*/compatibilitytool.vdf >/dev/null || { echo "ERROR: $PROTON_GE_URL is not a Proton build" >&2; exit 1; }
 
-chown -R root:root "$INC/usr/share/themes" "$INC/usr/share/icons"
-find "$INC/usr/share/themes" "$INC/usr/share/icons" -type d -exec chmod 755 {} +
-find "$INC/usr/share/themes" "$INC/usr/share/icons" -type f -exec chmod 644 {} +
+chown -R root:root "$INC/usr/share/icons"
+find "$INC/usr/share/icons" -type d -exec chmod 755 {} +
+find "$INC/usr/share/icons" -type f -exec chmod 644 {} +
 
 echo ">> Building (this takes 20-60 minutes the first time)"
 cd "$WORK"

@@ -6,8 +6,8 @@ set -e
 export DEBIAN_FRONTEND=noninteractive
 
 # --no-remove: an optional package must never pull the driver out. (NVIDIA's
-# nvidia-driver 620+ conflicts with the old nvidia-suspend-common, and apt
-# would happily remove nvidia-driver + nvidia-open to install it.)
+# 620+ packages conflict with the old nvidia-suspend-common, and apt
+# would happily remove the driver to install it.)
 # NVIDIA's CDN sometimes drops TLS connections on large .debs; already
 # downloaded files stay in the apt cache, so each retry only fetches the rest.
 try_install() {
@@ -36,15 +36,25 @@ for pkg in nvidia-modprobe; do
   try_install "$pkg" || echo "note: $pkg not available, skipped" >&2
 done
 
-# The driver must still be here after all of the above.
-for pkg in nvidia-open nvidia-driver nvidia-kernel-open-dkms libglx-nvidia0 libglx-nvidia0:i386 nvidia-vulkan-icd:i386 \
-           libnvidia-egl-gbm1 libnvidia-egl-wayland1; do
+# The driver must still be here after all of the above. (Installed from its
+# parts, without the nvidia-open/nvidia-driver metapackages: those depend on
+# NVIDIA's X11 driver and with it the X server. See nvidia.list.chroot.)
+for pkg in nvidia-kernel-open-dkms nvidia-kernel-support nvidia-driver-libs nvidia-driver-cuda \
+           libglx-nvidia0 libegl-nvidia0 nvidia-vulkan-icd libnvidia-egl-gbm1 \
+           libglx-nvidia0:i386 nvidia-vulkan-icd:i386; do
   if ! dpkg-query -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -q '^install ok installed$'; then
     echo "ERROR: $pkg is not installed" >&2
     exit 1
   fi
 done
-apt-mark manual nvidia-open nvidia-driver >/dev/null
+apt-mark manual nvidia-kernel-open-dkms nvidia-kernel-support nvidia-driver-libs nvidia-driver-cuda >/dev/null
+# EGL-Wayland: the package name carries its ABI (libnvidia-egl-wayland1, 21...).
+dpkg-query -W -f='${Package} ${Status}\n' 'libnvidia-egl-wayland*' 2>/dev/null | grep -q 'install ok installed' ||
+  { echo "ERROR: no NVIDIA EGL-Wayland library installed" >&2; exit 1; }
+if dpkg-query -W -f='${Status}\n' xserver-xorg-video-nvidia 2>/dev/null | grep -q '^install ok installed$'; then
+  echo "ERROR: xserver-xorg-video-nvidia (X11 driver) installed in a Wayland-only image" >&2
+  exit 1
+fi
 
 for kdir in /lib/modules/*; do
   kver="$(basename "$kdir")"

@@ -353,7 +353,6 @@ class Hub(Adw.ApplicationWindow):
 
         tools = Adw.PreferencesGroup(title="Tools")
         for title, sub, argv in (
-            ("NVIDIA Settings", "Displays, G-SYNC, PowerMizer", ["nvidia-settings"]),
             ("Display settings", "Resolution, refresh rate, VRR, arrangement",
              ["cosmic-settings", "displays"]),
         ):

@@ -77,7 +77,7 @@ Add `DISK=1` to attach a 64 GB install disk and `RESET=1` to start over (e.g. `w
 
 Without KVM, `.\scripts\test-vm.ps1` uses Windows QEMU (slow unless Windows Hypervisor Platform is on). Pick **Ricochet OS (safe graphics)** in the boot menu. After installing, boot the virtual disk with `.\scripts\test-vm.ps1 -FromDisk`. `-Bios` tests legacy boot.
 
-**On real hardware:** write the ISO with Rufus in **DD mode**, boot it, then go through [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) (driver, Secure Boot, network, audio, monitors) before installing. The quick version:
+**On real hardware:** write the ISO (about 7.5 GB: use a 16 GB or larger USB stick) with Rufus in **DD mode**, boot it, then go through [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) (driver, Secure Boot, network, audio, monitors) before installing. The quick version:
 
 ```sh
 nvidia-smi                                     # GPU listed, driver 595+

@@ -17,7 +17,8 @@ installing.
 1. Use the newest ISO in `out\` (check it against its `.sha256` file:
    `Get-FileHash out\ricochet-os-*.iso -Algorithm SHA256`).
 2. Write it with **Rufus** in **DD image** mode (Rufus asks when you pick the
-   ISO: choose *DD Image*), or with balenaEtcher. An 8 GB or larger USB is
+   ISO: choose *DD Image*), or with balenaEtcher. The ISO is about 7.5 GB, so a
+   16 GB or larger USB is
    needed. Writing erases the USB stick.
 3. Boot the PC from the USB (the boot menu key is usually F11, F12 or F8).
 
